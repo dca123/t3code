@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { authorLessonCard } from "./LessonCards.ts";
 
 const Role = Schema.Literals(["user", "assistant"]);
 const Frame = Schema.Union([
@@ -29,6 +30,7 @@ const Frame = Schema.Union([
     type: Schema.Literal("delegation.context.appended"),
     delegation_item_id: Schema.String,
   }),
+  Schema.Struct({ type: Schema.Literal("session.context.appended") }),
   Schema.Struct({ type: Schema.Literals(["session.closed", "error"]) }),
 ]);
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Frame));
@@ -43,7 +45,8 @@ const liveCallHandoffInstructions =
   "Use the latest correction and ask about critical ambiguities rather than guessing. " +
   "Put the answer or next question first and make your final answer easy to say aloud. " +
   "Keep exact values, units and caveats. Say what you could not verify. " +
-  "Keep long details in the thread. In a lesson, you choose the feedback and the next question.";
+  "Keep long details in the thread. For a wrong exercise attempt, ask a narrower question rather than giving away the answer.\n\n" +
+  authorLessonCard;
 
 export function liveConversation() {
   const delegations = new Set<string>();
@@ -117,6 +120,8 @@ export function liveConversation() {
         }
         case "delegation.context.appended":
           return { type: "ack", id: frame.delegation_item_id } as const;
+        case "session.context.appended":
+          return { type: "context-ack" } as const;
         case "session.closed":
         case "error":
           return { type: "closed" } as const;

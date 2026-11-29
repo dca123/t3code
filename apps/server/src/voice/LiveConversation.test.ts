@@ -42,7 +42,7 @@ it("updates one spoken line before and after a handoff arrives", () => {
   expect(instruction).toMatch(/answer or next question first/);
   expect(instruction).toMatch(/exact values, units and caveats/);
   expect(instruction).toMatch(/what you could not verify/);
-  expect(instruction).toMatch(/In a lesson, you choose the feedback and the next question/);
+  expect(instruction).toMatch(/ask a narrower question rather than giving away the answer/);
   expect(call.receive(utterance("u1", "Is 40 < 50?"))).toEqual({
     ...first,
     text: "Is 40 < 50?",

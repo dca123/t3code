@@ -60,23 +60,25 @@ it.effect("does not serialize a rejected upstream request or response containing
   }),
 );
 
-it.effect("sends a provider-agnostic voice policy separately from startup history", () =>
-  Effect.gen(function* () {
-    using request = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(null, { status: 401 }));
-    yield* openWithAuth(authFile(2_000_000_000));
-    const body = request.mock.calls[0]?.[1]?.body;
-    if (typeof body !== "string") throw new Error("Expected a JSON call request");
-    const { session } = JSON.parse(body);
-    expect(session.initial_items).toEqual([
-      {
-        type: "message",
-        role: "user",
-        content: [{ type: "input_text", text: "Thread snapshot: Lesson five" }],
-      },
-    ]);
-    expect(session.instructions).toMatch(/hand their answer to the agent for feedback/);
-    expect(session.instructions).not.toMatch(/codex|openai|gpt|<\||Lesson five/i);
-  }),
+it.effect(
+  "disables client-delegation filler without putting call settings in startup history",
+  () =>
+    Effect.gen(function* () {
+      using request = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response(null, { status: 401 }));
+      yield* openWithAuth(authFile(2_000_000_000));
+      const body = request.mock.calls[0]?.[1]?.body;
+      if (typeof body !== "string") throw new Error("Expected a JSON call request");
+      const { session } = JSON.parse(body);
+      expect(session.initial_items).toEqual([
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "Thread snapshot: Lesson five" }],
+        },
+      ]);
+      expect(session.delegation).toEqual({ type: "client", ack_filler: false });
+      expect(session.instructions).not.toMatch(/Lesson five/i);
+    }),
 );
