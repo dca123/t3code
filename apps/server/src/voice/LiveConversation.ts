@@ -38,6 +38,13 @@ type Role = typeof Role.Type;
 const escapeXml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+const liveCallHandoffInstructions =
+  "This request came from a live call. The transcript may be incomplete or misheard. " +
+  "Use the latest correction and ask about critical ambiguities rather than guessing. " +
+  "Put the answer or next question first and make your final answer easy to say aloud. " +
+  "Keep exact values, units and caveats. Say what you could not verify. " +
+  "Keep long details in the thread. In a lesson, you choose the feedback and the next question.";
+
 export function liveConversation() {
   const delegations = new Set<string>();
   const saved = new Set<string>();
@@ -105,7 +112,7 @@ export function liveConversation() {
             id,
             generation,
             request,
-            prompt: `<realtime_delegation>\n  <input>${escapeXml(request)}</input>\n  <transcript_delta>${escapeXml(delta)}</transcript_delta>\n</realtime_delegation>`,
+            prompt: `<realtime_delegation>\n  <input>${escapeXml(request)}</input>\n  <transcript_delta>${escapeXml(delta)}</transcript_delta>\n</realtime_delegation>\n\n${liveCallHandoffInstructions}`,
           } as const;
         }
         case "delegation.context.appended":

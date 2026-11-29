@@ -31,6 +31,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as GptLiveCall from "./GptLiveCall.ts";
 import { liveConversation, speakableAppends } from "./LiveConversation.ts";
+import { threadVoiceContext } from "./ThreadVoiceContext.ts";
 
 type CallConnection = {
   readonly enabled: boolean;
@@ -84,7 +85,23 @@ const make = Effect.gen(function* () {
     ready: Deferred.Deferred<typeof ThreadVoiceStartResult.Type, ThreadVoiceError>,
   ) {
     yield* Effect.annotateCurrentSpan({ callId: input.callId, threadId: input.threadId });
-    const offer = yield* GptLiveCall.open(input.sdp).pipe(Effect.provideContext(fileContext));
+    const recent = yield* threads
+      .getTimelinePage(input.threadId, {
+        view: "messages",
+        beforePosition: Number.POSITIVE_INFINITY,
+        limit: 12,
+      })
+      .pipe(Effect.mapError(GptLiveCall.connectionFailure));
+    const opening =
+      recent.hasEarlier && thread.goal == null
+        ? (yield* threads
+            .getTimelinePage(input.threadId, { view: "messages", limit: 8 })
+            .pipe(Effect.mapError(GptLiveCall.connectionFailure))).items
+        : recent.items;
+    const context = threadVoiceContext({ thread, opening, recent: recent.items });
+    const offer = yield* GptLiveCall.open(input.sdp, context).pipe(
+      Effect.provideContext(fileContext),
+    );
     yield* Deferred.succeed(ready, { sdp: offer.sdp });
     yield* Effect.logDebug("Thread voice call created");
     const live = yield* offer.connect;
