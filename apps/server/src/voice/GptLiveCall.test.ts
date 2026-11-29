@@ -60,7 +60,7 @@ it.effect("does not serialize a rejected upstream request or response containing
   }),
 );
 
-it.effect("sends a provider-agnostic voice policy separately from startup history", () =>
+it.effect("sends GPT-Live delegation controls only in session instructions (D32)", () =>
   Effect.gen(function* () {
     using request = vi
       .spyOn(globalThis, "fetch")
@@ -76,7 +76,8 @@ it.effect("sends a provider-agnostic voice policy separately from startup histor
         content: [{ type: "input_text", text: "Thread snapshot: Lesson five" }],
       },
     ]);
-    expect(session.instructions).toMatch(/hand their answer to the agent for feedback/);
-    expect(session.instructions).not.toMatch(/codex|openai|gpt|<\||Lesson five/i);
+    expect(session.instructions).toContain("Generate <|SpawnThinking|>");
+    expect(session.instructions).toContain("Do not generate <|SpawnThinking|>");
+    expect(session.instructions).not.toContain("Lesson five");
   }),
 );
