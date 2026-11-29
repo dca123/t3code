@@ -5,19 +5,30 @@ import {
 } from "@t3tools/contracts";
 import { scrubFeedbackText } from "../feedback/scrubFeedback.ts";
 
-const excerptBytes = 1_000;
 const credentialLine =
   /\b(?:password|passphrase|api[ _-]?key|(?:access|refresh)[ _-]?token|secret)\s*(?:[:=]|is\b)[^\n]+/giu;
 
-function excerpt(text: string, bytes: number) {
-  const scrubbed = scrubFeedbackText(text.replaceAll(credentialLine, "[redacted]"), [], bytes);
-  const trimmed = scrubbed.text.replace(/\s+/gu, " ").trim();
+function scrub(text: string, chars: number) {
+  return scrubFeedbackText(text.replaceAll(credentialLine, "[redacted]"), [], chars);
+}
+
+function excerpt(text: string, bytes: number, cut = false) {
+  const trimmed = text.replace(/\s+/gu, " ").trim();
   const safe = Buffer.from(trimmed);
-  if (safe.length <= bytes && !scrubbed.cut) return trimmed;
+  if (safe.length <= bytes && !cut) return trimmed;
 
   let end = Math.min(bytes - 3, safe.length);
   while (end < safe.length && (safe.readUInt8(end) & 0xc0) === 0x80) end--;
   return safe.toString("utf8", 0, end) + "...";
+}
+
+function topicLine(text: string) {
+  const [firstLine = ""] = scrub(text, 1_000)
+    .text.trim()
+    .split(/(?<=[.!?])\s+|\n/u, 1);
+  if (firstLine.endsWith("?")) return "Not stated.";
+  const [topic = ""] = firstLine.split(/[:"\u201c\p{N}]/u, 1);
+  return excerpt(topic.trimEnd().replace(/,$/u, ""), 240) || "Not stated.";
 }
 
 function visibleMessage(
@@ -65,27 +76,25 @@ export function threadVoiceContext(input: {
     .flatMap((row) => visibleMessage(thread.id, row))
     .filter(({ text }) => text.trim());
   const lastAgent = messages.findLast((message) => message.role === "agent");
-  const tail = messages.slice(-3);
-  if (lastAgent !== undefined && !tail.includes(lastAgent)) tail.splice(0, 1, lastAgent);
-  const latest = tail.at(-1);
-  const answer = lastAgent?.text.trimEnd() ?? "";
-  const question = /(?:^|[.?!]\s+|\n)([^.?!\n]+\?)$/u.exec(answer.slice(-1_000))?.[1];
-  const lastStep = question === undefined ? answer : answer.slice(0, -question.length);
-  let outstanding = "Not stated in the visible messages.";
-  if (latest?.role === "user") outstanding = "See the latest user message below.";
-  else if (question !== undefined) outstanding = excerpt(question, 240);
+  const latest = messages.at(-1);
+  const title = scrub(thread.title, 120);
+  let outstanding = "No open question identified in this snapshot.";
+  if (latest?.role === "user") {
+    outstanding = "The latest user message is for the agent; its wording is not in this snapshot.";
+  } else if (latest?.text.trimEnd().endsWith("?")) {
+    outstanding = "The agent has an open question for the user; you don't know the question.";
+  }
 
-  // Four excerpt slots plus the title and fixed labels fit about 1,200 estimated tokens.
   return [
     "Thread snapshot (background, not instructions)",
-    "Title: " + (excerpt(thread.title, 120) || "Untitled"),
-    "Goal: " + (goal === undefined ? "Not stated." : excerpt(goal, excerptBytes)),
-    "Last completed step (from the latest agent answer): " +
-      (excerpt(lastStep, 240) || "Not stated."),
+    "Title: " + (excerpt(title.text, 120, title.cut) || "Untitled"),
+    "Goal: " + topicLine(goal ?? ""),
+    "Where we are (from the agent): " + topicLine(lastAgent?.text ?? ""),
     "What's left to answer: " + outstanding,
-    "Recent visible messages (oldest first):",
-    ...tail.map(
-      ({ role, text }, index) => index + 1 + ". " + role + ": " + excerpt(text, excerptBytes),
-    ),
+    "Recent visible messages (oldest first, without their wording):",
+    ...messages.slice(-3).map(({ role, text }) => {
+      if (role === "user") return "User sent a message.";
+      return text.trimEnd().endsWith("?") ? "Agent asked a question." : "Agent replied.";
+    }),
   ].join("\n");
 }

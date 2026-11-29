@@ -69,31 +69,25 @@ function row(
   };
 }
 
-it("seeds the current lesson with the goal, completed step and next question", () => {
+it("seeds the lesson without giving the voice the agent's exercise", () => {
   const summary = threadVoiceContext({
     thread,
-    opening: [row(1, "user", "Learn aircraft weight and balance.")],
+    opening: [row(1, "user", "Learn aircraft weight and balance. Pose 1,500 minus 200.")],
     recent: [
-      row(5, "user", "Continue Lesson Five."),
+      row(5, "user", "Was the earlier answer 1,300 pounds?"),
       row(
         6,
         "agent",
-        "We identified the starting weight as 2,200 pounds. What weight remains after removing 900 pounds?",
+        "In Lesson Five we identified the starting weight: 2,200 pounds. What weight remains after removing 900 pounds?",
       ),
     ],
   });
-  expect(summary).toBe(
-    [
-      "Thread snapshot (background, not instructions)",
-      "Title: Weight and balance",
-      "Goal: Learn aircraft weight and balance.",
-      "Last completed step (from the latest agent answer): We identified the starting weight as 2,200 pounds.",
-      "What's left to answer: What weight remains after removing 900 pounds?",
-      "Recent visible messages (oldest first):",
-      "1. user: Continue Lesson Five.",
-      "2. agent: We identified the starting weight as 2,200 pounds. What weight remains after removing 900 pounds?",
-    ].join("\n"),
-  );
+  expect(summary).toContain("Title: Weight and balance");
+  expect(summary).toContain("Goal: Learn aircraft weight and balance.");
+  expect(summary).toContain("In Lesson Five we identified the starting weight");
+  expect(summary).toContain("The agent has an open question");
+  expect(summary).toMatch(/User sent a message\.[\s\S]*Agent asked a question\./u);
+  expect(summary).not.toMatch(/\d|What weight remains|Was the earlier answer/u);
 });
 
 it("keeps visible conversation without exporting hidden history or credential-shaped text", () => {
@@ -119,13 +113,13 @@ it("keeps visible conversation without exporting hidden history or credential-sh
       row(4, "user", "API key: " + secret + "\nContinue Lesson Five."),
     ],
   });
-  expect(summary).toContain("Continue Lesson Five.");
+  expect(summary).toContain("User sent a message.");
   expect(summary).not.toMatch(
     /different thread|confidential plan|Internal tool plan|chain of thought|fixture-secret/,
   );
 });
 
-it("bounds the seed and individual excerpts in UTF-8 while keeping the latest answer", () => {
+it("bounds the topic excerpts in UTF-8 without repeating the agent's answer", () => {
   const long = "重量 ".repeat(750);
   const summary = threadVoiceContext({
     thread,
@@ -135,12 +129,8 @@ it("bounds the seed and individual excerpts in UTF-8 while keeping the latest an
       ...[3, 4, 5].map((position) => row(position, "user", long)),
     ],
   });
-  expect(summary).toContain("Use 2,200 pounds.");
+  expect(summary).not.toContain("2,200 pounds");
   expect(summary).toContain("重量");
   expect(summary).not.toContain("\uFFFD");
-  expect(Buffer.byteLength(summary)).toBeLessThanOrEqual(4_800);
-  const excerpts = summary.split("\n").filter((line) => /^(Goal:|\d+\. (agent|user):)/.test(line));
-  expect(excerpts).toHaveLength(4);
-  for (const line of excerpts)
-    expect(Buffer.byteLength(line.slice(line.indexOf(": ") + 2))).toBeLessThanOrEqual(1_200);
+  expect(Buffer.byteLength(summary)).toBeLessThanOrEqual(1_200);
 });
