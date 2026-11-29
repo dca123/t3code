@@ -18,7 +18,7 @@ const authFile = (expiry: number) => {
   });
 };
 const openWithAuth = (auth: string) =>
-  GptLiveCall.open("v=0\r\n", "Thread snapshot: Lesson five").pipe(
+  GptLiveCall.open("v=0\r\n", "Thread snapshot: Lesson five", false).pipe(
     Effect.provide(
       Layer.mergeAll(
         FileSystem.layerNoop({ readFileString: () => Effect.succeed(auth) }),

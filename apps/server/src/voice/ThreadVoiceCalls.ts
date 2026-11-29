@@ -32,6 +32,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as GptLiveCall from "./GptLiveCall.ts";
 import { liveConversation, speakableAppends } from "./LiveConversation.ts";
 import { threadVoiceContext } from "./ThreadVoiceContext.ts";
+import { checkReply, decodeAnswerKey, learnerNumber } from "./VoiceTutorCheck.ts";
 
 type CallConnection = {
   readonly enabled: boolean;
@@ -62,6 +63,7 @@ export const layerDisabled = Layer.succeed(ThreadVoiceCalls, {
 type LiveEvent = ReturnType<ReturnType<typeof liveConversation>["receive"]>;
 type Completion = { readonly type: "completion"; readonly epoch: number; readonly text: string };
 type Approval = { readonly type: "approval"; readonly id: string };
+type Correction = { readonly type: "correction"; readonly turn: number; readonly text: string };
 const isApproval = Schema.is(ProviderRequestKind);
 
 const make = Effect.gen(function* () {
@@ -70,6 +72,8 @@ const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => false),
   );
   if (!enabled) return ThreadVoiceCalls.of({ connection: Effect.succeed(disabledConnection) });
+  const tutorKeyPath = process.env.T3CODE_VOICE_TUTOR_JEV_KEY_PATH;
+  const tutorAnswerPath = process.env.T3CODE_VOICE_TUTOR_ANSWER_PATH;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const events = yield* EventSink.EventSinkV2;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -99,7 +103,27 @@ const make = Effect.gen(function* () {
             .pipe(Effect.mapError(GptLiveCall.connectionFailure))).items
         : recent.items;
     const context = threadVoiceContext({ thread, opening, recent: recent.items });
-    const offer = yield* GptLiveCall.open(input.sdp, context).pipe(
+    const tutorKey =
+      tutorKeyPath && tutorAnswerPath
+        ? yield* Context.get(fileContext, FileSystem.FileSystem)
+            .readFileString(tutorKeyPath)
+            .pipe(
+              Effect.map((key) => key.trim()),
+              Effect.orElseSucceed(() => ""),
+            )
+        : "";
+    const answerKey =
+      tutorKey && tutorAnswerPath
+        ? yield* Context.get(fileContext, FileSystem.FileSystem)
+            .readFileString(tutorAnswerPath)
+            .pipe(
+              Effect.map(decodeAnswerKey),
+              Effect.orElseSucceed(() => null),
+            )
+        : null;
+    const tutor =
+      tutorKey && answerKey?._tag === "Some" ? { key: tutorKey, answer: answerKey.value } : null;
+    const offer = yield* GptLiveCall.open(input.sdp, context, tutor !== null).pipe(
       Effect.provideContext(fileContext),
     );
     yield* Deferred.succeed(ready, { sdp: offer.sdp });
@@ -108,12 +132,14 @@ const make = Effect.gen(function* () {
     yield* Effect.logDebug("Thread voice call connected");
 
     const conversation = liveConversation();
-    const pending = yield* Queue.bounded<LiveEvent | Completion | Approval>(128);
+    const pending = yield* Queue.bounded<LiveEvent | Completion | Approval | Correction>(128);
     const scope = yield* Scope.Scope;
     let active: { delegationId: string; generation: number; epoch: number } | null = null;
     const started = new Map<string, DateTime.Utc>();
     const announcedApprovals = new Set<string>();
     let epoch = 0;
+    let learnerTurn = 0;
+    let learner: { turn: number; text: string; value: number } | null = null;
     const target = { projectId: thread.projectId, threadId: input.threadId };
 
     const record = Effect.fn("ThreadVoiceCalls.recordTranscript")(function* (event: {
@@ -273,6 +299,52 @@ const make = Effect.gen(function* () {
         const frames = yield* live.reader.pull.pipe(Effect.mapError(GptLiveCall.connectionFailure));
         for (const frame of frames) {
           const event = conversation.receive(frame);
+          if (tutor !== null && event.type === "transcript" && event.role === "user") {
+            learnerTurn += 1;
+            const value = event.complete ? learnerNumber(event.text) : null;
+            learner = value === null ? null : { turn: learnerTurn, text: event.text, value };
+          }
+          if (
+            tutor !== null &&
+            learner !== null &&
+            event.type === "transcript" &&
+            event.role === "assistant" &&
+            event.complete &&
+            event.text
+          ) {
+            const attempt = learner;
+            learner = null;
+            yield* Effect.tryPromise({
+              try: (signal) =>
+                checkReply({
+                  ...tutor,
+                  learner: attempt.text,
+                  value: attempt.value,
+                  reply: event.text,
+                  signal,
+                }),
+              catch: () => "verifier-request-failed" as const,
+            }).pipe(
+              Effect.timeoutOption("2 seconds"),
+              Effect.flatMap((result) => {
+                const verdict =
+                  result._tag === "Some" ? result.value : ({ type: "timeout" } as const);
+                return Effect.logInfo("Voice tutor checked reply", { verdict: verdict.type }).pipe(
+                  Effect.andThen(
+                    verdict.type === "correction"
+                      ? Queue.offer(pending, {
+                          type: "correction",
+                          turn: attempt.turn,
+                          text: verdict.text,
+                        })
+                      : Effect.void,
+                  ),
+                );
+              }),
+              Effect.catch(() => Effect.logWarning("Voice tutor verifier unavailable")),
+              Effect.forkIn(scope),
+            );
+          }
           if (event.type !== "ignore") yield* Queue.offer(pending, event);
         }
       }
@@ -344,6 +416,15 @@ const make = Effect.gen(function* () {
             const { delegationId, generation } = active;
             active = null;
             yield* speak(delegationId, generation, event.text);
+            break;
+          }
+          case "correction": {
+            if (event.turn !== learnerTurn) {
+              yield* Effect.logInfo("Voice tutor dropped a stale correction");
+              break;
+            }
+            yield* speak(null, conversation.generation(), event.text);
+            yield* Effect.logInfo("Voice tutor appended a correction");
             break;
           }
         }
