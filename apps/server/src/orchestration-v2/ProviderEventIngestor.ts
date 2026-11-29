@@ -42,6 +42,7 @@ import { makeProviderFailureTurnItem } from "@t3tools/provider-core/server/failu
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { stripUnservedToolOutputImageBytes } from "./toolOutputImageBytes.ts";
 import { boundFileChangeForStorage } from "./WireProjection.ts";
+import { LessonCards, splitLessonCard } from "../voice/LessonCards.ts";
 
 export class ProviderEventNormalizeError extends Schema.TaggedError<ProviderEventNormalizeError>()(
   "ProviderEventNormalizeError",
@@ -259,6 +260,7 @@ export const layer: Layer.Layer<
     const instances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const usageLimitResets = yield* UsageLimitResetFallback;
     const scope = yield* Effect.scope;
+    const lessonCards = yield* LessonCards;
     const completedTurnAnalytics = new Set<string>();
 
     const makeDomainEvent =
@@ -595,28 +597,48 @@ export const layer: Layer.Layer<
                   nodeId: input.event.subagent.id,
                 }),
               ];
-            case "message.updated":
+            case "message.updated": {
+              const message = input.event.message;
               return [
                 yield* makeDomainEvent(input, {
                   type: "message.updated",
-                  threadId: input.event.message.threadId,
-                  payload: input.event.message,
-                  runId: input.event.message.runId,
-                  nodeId: input.event.message.nodeId,
+                  threadId: message.threadId,
+                  payload:
+                    lessonCards !== null && message.role === "assistant"
+                      ? {
+                          ...message,
+                          text: splitLessonCard(message.text, message.streaming).visible,
+                        }
+                      : message,
+                  runId: message.runId,
+                  nodeId: message.nodeId,
                 }),
               ];
-            case "turn_item.updated":
+            }
+            case "turn_item.updated": {
+              let item = input.event.turnItem;
+              if (lessonCards !== null && item.type === "assistant_message") {
+                const { visible, card } = splitLessonCard(item.text, item.streaming);
+                if (
+                  card !== null &&
+                  item.status === "completed" &&
+                  item.delivery !== "async" &&
+                  (item.phase === undefined || item.phase === "final_answer")
+                ) {
+                  lessonCards.put(item.threadId, item.id, card);
+                }
+                item = { ...item, text: visible };
+              }
               return [
                 yield* makeDomainEvent(input, {
                   type: "turn-item.updated",
-                  threadId: input.event.turnItem.threadId,
-                  payload: boundFileChangeForStorage(
-                    stripUnservedToolOutputImageBytes(input.event.turnItem),
-                  ),
-                  runId: input.event.turnItem.runId,
-                  nodeId: input.event.turnItem.nodeId,
+                  threadId: item.threadId,
+                  payload: boundFileChangeForStorage(stripUnservedToolOutputImageBytes(item)),
+                  runId: item.runId,
+                  nodeId: item.nodeId,
                 }),
               ];
+            }
             case "runtime_request.updated":
               return [
                 yield* makeDomainEvent(input, {

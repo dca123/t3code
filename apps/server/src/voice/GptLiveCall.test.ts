@@ -76,7 +76,7 @@ it.effect("sends a provider-agnostic voice policy separately from startup histor
         content: [{ type: "input_text", text: "Thread snapshot: Lesson five" }],
       },
     ]);
-    expect(session.instructions).toMatch(/hand their answer to the agent for feedback/);
+    expect(session.instructions).toMatch(/use the latest private lesson card as the answer key/i);
     expect(session.instructions).not.toMatch(/codex|openai|gpt|<\||Lesson five/i);
   }),
 );

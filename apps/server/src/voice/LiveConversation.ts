@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { authorLessonCard } from "./LessonCards.ts";
 
 const Role = Schema.Literals(["user", "assistant"]);
 const Frame = Schema.Union([
@@ -43,7 +44,8 @@ const liveCallHandoffInstructions =
   "Use the latest correction and ask about critical ambiguities rather than guessing. " +
   "Put the answer or next question first and make your final answer easy to say aloud. " +
   "Keep exact values, units and caveats. Say what you could not verify. " +
-  "Keep long details in the thread. In a lesson, you choose the feedback and the next question.";
+  "Keep long details in the thread. In a lesson, you choose the feedback and the next question.\n\n" +
+  authorLessonCard;
 
 export function liveConversation() {
   const delegations = new Set<string>();

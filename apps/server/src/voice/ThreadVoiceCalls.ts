@@ -30,6 +30,7 @@ import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as GptLiveCall from "./GptLiveCall.ts";
+import { LessonCards, lessonCardAppend, lessonCardContext } from "./LessonCards.ts";
 import { liveConversation, speakableAppends } from "./LiveConversation.ts";
 import { threadVoiceContext } from "./ThreadVoiceContext.ts";
 
@@ -60,9 +61,15 @@ export const layerDisabled = Layer.succeed(ThreadVoiceCalls, {
 });
 
 type LiveEvent = ReturnType<ReturnType<typeof liveConversation>["receive"]>;
-type Completion = { readonly type: "completion"; readonly epoch: number; readonly text: string };
+type Answer = {
+  readonly text: string;
+  readonly card: { readonly id: TurnItemId; readonly text: string } | null;
+};
+type Completion = { readonly type: "completion"; readonly epoch: number; readonly answer: Answer };
+type Exercise = { readonly type: "exercise"; readonly card: NonNullable<Answer["card"]> };
 type Approval = { readonly type: "approval"; readonly id: string };
 const isApproval = Schema.is(ProviderRequestKind);
+const emptyAnswer: Answer = { text: "", card: null };
 
 const make = Effect.gen(function* () {
   const enabled = yield* Config.Boolean("T3CODE_EXPERIMENTAL_THREAD_VOICE").pipe(
@@ -74,6 +81,7 @@ const make = Effect.gen(function* () {
   const events = yield* EventSink.EventSinkV2;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const random = yield* SecureRandom.SecureRandom;
+  const lessonCards = yield* LessonCards;
   const fileContext = yield* Effect.context<
     FileSystem.FileSystem | Path.Path | SecureRandom.SecureRandom
   >();
@@ -85,6 +93,9 @@ const make = Effect.gen(function* () {
     ready: Deferred.Deferred<typeof ThreadVoiceStartResult.Type, ThreadVoiceError>,
   ) {
     yield* Effect.annotateCurrentSpan({ callId: input.callId, threadId: input.threadId });
+    const afterSequence = yield* orchestrator
+      .getThreadEventSequence(input.threadId)
+      .pipe(Effect.mapError(GptLiveCall.connectionFailure));
     const recent = yield* threads
       .getTimelinePage(input.threadId, {
         view: "messages",
@@ -98,7 +109,17 @@ const make = Effect.gen(function* () {
             .getTimelinePage(input.threadId, { view: "messages", limit: 8 })
             .pipe(Effect.mapError(GptLiveCall.connectionFailure))).items
         : recent.items;
-    const context = threadVoiceContext({ thread, opening, recent: recent.items });
+    const initialCard = recent.items.findLast(
+      ({ sourceThreadId, visibility, item }) =>
+        sourceThreadId === input.threadId &&
+        visibility === "local" &&
+        item.type === "assistant_message" &&
+        lessonCards?.get(input.threadId, item.id) != null,
+    );
+    const initialKey =
+      initialCard === undefined ? null : lessonCards?.get(input.threadId, initialCard.item.id);
+    const summary = threadVoiceContext({ thread, opening, recent: recent.items });
+    const context = initialKey == null ? summary : `${summary}\n\n${lessonCardContext(initialKey)}`;
     const offer = yield* GptLiveCall.open(input.sdp, context).pipe(
       Effect.provideContext(fileContext),
     );
@@ -108,11 +129,12 @@ const make = Effect.gen(function* () {
     yield* Effect.logDebug("Thread voice call connected");
 
     const conversation = liveConversation();
-    const pending = yield* Queue.bounded<LiveEvent | Completion | Approval>(128);
+    const pending = yield* Queue.bounded<LiveEvent | Completion | Approval | Exercise>(128);
     const scope = yield* Scope.Scope;
     let active: { delegationId: string; generation: number; epoch: number } | null = null;
     const started = new Map<string, DateTime.Utc>();
     const announcedApprovals = new Set<string>();
+    const appendedCards = new Set(initialCard === undefined ? [] : [initialCard.item.id]);
     let epoch = 0;
     const target = { projectId: thread.projectId, threadId: input.threadId };
 
@@ -184,7 +206,7 @@ const make = Effect.gen(function* () {
 
     const reply = Effect.fn("ThreadVoiceCalls.finalAnswer")(function* (runId: RunId) {
       const { run } = yield* threads.waitForThread({ ...target, runId, timeoutMs: 86_400_000 });
-      if (run?.status !== "completed") return "";
+      if (run?.status !== "completed") return emptyAnswer;
       const records = yield* threads.getThreadRecords(input.threadId, ["messages", "turnItems"], {
         messageRunIds: [run.id],
         turnItemRunIds: [run.id],
@@ -199,9 +221,23 @@ const make = Effect.gen(function* () {
             (item.phase === undefined || item.phase === "final_answer"),
         )
         .toSorted((a, b) => b.ordinal - a.ordinal)[0];
-      if (last?.type !== "assistant_message") return "";
+      if (last?.type !== "assistant_message") return emptyAnswer;
       const message = records.messages.find((message) => message.id === last.messageId);
-      return message?.text ?? last.text;
+      const card = lessonCards?.get(input.threadId, last.id);
+      return {
+        text: message?.text ?? last.text,
+        card: card == null ? null : { id: last.id, text: card },
+      };
+    });
+
+    const appendExercise = Effect.fn("ThreadVoiceCalls.appendExercise")(function* (
+      card: NonNullable<Answer["card"]>,
+    ) {
+      if (appendedCards.has(card.id)) return;
+      yield* live.writer
+        .write(lessonCardAppend(card.text))
+        .pipe(Effect.mapError(GptLiveCall.connectionFailure));
+      appendedCards.add(card.id);
     });
 
     const speak = Effect.fn("ThreadVoiceCalls.speak")(function* (
@@ -260,9 +296,9 @@ const make = Effect.gen(function* () {
       active = { delegationId: handoff.id, generation: handoff.generation, epoch: turnEpoch };
       yield* Effect.logDebug("Thread voice input delivered", { delivery: sent.delivery });
       yield* reply(runId).pipe(
-        Effect.orElseSucceed(() => ""),
-        Effect.flatMap((text) =>
-          Queue.offer(pending, { type: "completion", epoch: turnEpoch, text }),
+        Effect.orElseSucceed(() => emptyAnswer),
+        Effect.flatMap((answer) =>
+          Queue.offer(pending, { type: "completion", epoch: turnEpoch, answer }),
         ),
         Effect.forkIn(scope),
       );
@@ -278,7 +314,6 @@ const make = Effect.gen(function* () {
       }
     });
     const watchApprovals = Effect.gen(function* () {
-      const afterSequence = yield* orchestrator.getThreadEventSequence(input.threadId);
       const { runtimeRequests } = yield* threads.getThreadRecords(input.threadId, [
         "runtimeRequests",
       ]);
@@ -308,6 +343,29 @@ const make = Effect.gen(function* () {
       ),
       Effect.forkIn(scope),
     );
+    if (lessonCards !== null) {
+      yield* orchestrator
+        .streamStoredEventsFrom({
+          threadId: input.threadId,
+          afterSequence,
+          eventType: "run.updated",
+        })
+        .pipe(
+          Stream.runForEach(({ event }) => {
+            if (event.type !== "run.updated" || event.payload.status !== "completed")
+              return Effect.void;
+            return reply(event.payload.id).pipe(
+              Effect.orElseSucceed(() => emptyAnswer),
+              Effect.flatMap(({ card }) =>
+                card === null
+                  ? Effect.void
+                  : Queue.offer(pending, { type: "exercise", card }).pipe(Effect.asVoid),
+              ),
+            );
+          }),
+          Effect.forkIn(scope),
+        );
+    }
     const handleEvents = Effect.gen(function* () {
       while (true) {
         const event = yield* Queue.take(pending);
@@ -343,7 +401,12 @@ const make = Effect.gen(function* () {
             if (active === null || active.epoch !== event.epoch) break;
             const { delegationId, generation } = active;
             active = null;
-            yield* speak(delegationId, generation, event.text);
+            if (event.answer.card !== null) yield* appendExercise(event.answer.card);
+            yield* speak(delegationId, generation, event.answer.text);
+            break;
+          }
+          case "exercise": {
+            yield* appendExercise(event.card);
             break;
           }
         }
