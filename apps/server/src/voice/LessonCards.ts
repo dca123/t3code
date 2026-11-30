@@ -15,12 +15,13 @@ export const authorLessonCard =
   open +
   " on its own line, " +
   "then one line each labeled Question: and Answer:. Then add 1-3 lines formatted " +
-  "Mistake: likely wrong answer or reasoning => one concrete, narrower question? " +
+  "Mistake: likely wrong answer or reasoning => Not quite. one concrete, narrower question? " +
   "Finish with Explanation: a short explanation to use only after repeated misses, then " +
   close +
   ". " +
   "Keep the card under 900 UTF-8 bytes. Include units in the verified answer. " +
   "Each narrower question should expose the mistake without giving away the final answer. " +
+  'Start each one with "Not quite." so the learner hears that the answer was wrong. ' +
   "Do not mention the card in the visible reply. " +
   "Do not append a card if you are not introducing a new exercise.";
 

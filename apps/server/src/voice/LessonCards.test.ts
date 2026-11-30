@@ -1,5 +1,11 @@
 import { expect, it } from "vite-plus/test";
-import { lessonCardAppend, splitLessonCard } from "./LessonCards.ts";
+import { authorLessonCard, lessonCardAppend, splitLessonCard } from "./LessonCards.ts";
+
+// The voice ignored a prompt-level "Not quite" rule but read card questions almost verbatim.
+it("asks the agent to open each narrower question with Not quite", () => {
+  expect(authorLessonCard).toMatch(/Mistake: [^\n]*=> Not quite\./);
+  expect(authorLessonCard).toMatch(/Start each one with "Not quite\."/);
+});
 
 it("keeps the answer key out of every streamed prefix and the completed reply", () => {
   const question = "How many apples are left if you remove three from five?";
