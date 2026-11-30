@@ -18,7 +18,7 @@ const authFile = (expiry: number) => {
   });
 };
 const openWithAuth = (auth: string) =>
-  GptLiveCall.open("v=0\r\n").pipe(
+  GptLiveCall.open("v=0\r\n", "Thread snapshot: Lesson five").pipe(
     Effect.provide(
       Layer.mergeAll(
         FileSystem.layerNoop({ readFileString: () => Effect.succeed(auth) }),
@@ -58,4 +58,27 @@ it.effect("does not serialize a rejected upstream request or response containing
     );
     expect(encodeError(error)).toEqual({ _tag: "ThreadVoiceError", reason: "sign-in" });
   }),
+);
+
+it.effect(
+  "disables client-delegation filler without putting call settings in startup history",
+  () =>
+    Effect.gen(function* () {
+      using request = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(new Response(null, { status: 401 }));
+      yield* openWithAuth(authFile(2_000_000_000));
+      const body = request.mock.calls[0]?.[1]?.body;
+      if (typeof body !== "string") throw new Error("Expected a JSON call request");
+      const { session } = JSON.parse(body);
+      expect(session.initial_items).toEqual([
+        {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: "Thread snapshot: Lesson five" }],
+        },
+      ]);
+      expect(session.delegation).toEqual({ type: "client", ack_filler: false });
+      expect(session.instructions).not.toMatch(/Lesson five/i);
+    }),
 );

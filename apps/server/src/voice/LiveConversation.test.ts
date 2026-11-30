@@ -32,9 +32,17 @@ it("updates one spoken line before and after a handoff arrives", () => {
   expect(handoff).toMatchObject({
     type: "delegation",
     request: "Is 40 < 50?",
-    prompt:
+    prompt: expect.stringContaining(
       "<realtime_delegation>\n  <input>Is 40 &lt; 50?</input>\n  <transcript_delta>user: Is 40 &lt; 50?</transcript_delta>\n</realtime_delegation>",
+    ),
   });
+  if (handoff.type !== "delegation") throw new Error("Expected a live handoff");
+  const instruction = handoff.prompt.split("</realtime_delegation>")[1];
+  expect(instruction).toMatch(/came from a live call.*misheard/s);
+  expect(instruction).toMatch(/answer or next question first/);
+  expect(instruction).toMatch(/exact values, units and caveats/);
+  expect(instruction).toMatch(/what you could not verify/);
+  expect(instruction).toMatch(/ask a narrower question rather than giving away the answer/);
   expect(call.receive(utterance("u1", "Is 40 < 50?"))).toEqual({
     ...first,
     text: "Is 40 < 50?",

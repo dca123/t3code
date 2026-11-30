@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { authorLessonCard } from "./LessonCards.ts";
 
 const Role = Schema.Literals(["user", "assistant"]);
 const Frame = Schema.Union([
@@ -29,6 +30,7 @@ const Frame = Schema.Union([
     type: Schema.Literal("delegation.context.appended"),
     delegation_item_id: Schema.String,
   }),
+  Schema.Struct({ type: Schema.Literal("session.context.appended") }),
   Schema.Struct({ type: Schema.Literals(["session.closed", "error"]) }),
 ]);
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Frame));
@@ -37,6 +39,14 @@ type Role = typeof Role.Type;
 
 const escapeXml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+const liveCallHandoffInstructions =
+  "This request came from a live call. The transcript may be incomplete or misheard. " +
+  "Use the latest correction and ask about critical ambiguities rather than guessing. " +
+  "Put the answer or next question first and make your final answer easy to say aloud. " +
+  "Keep exact values, units and caveats. Say what you could not verify. " +
+  "Keep long details in the thread. For a wrong exercise attempt, ask a narrower question rather than giving away the answer.\n\n" +
+  authorLessonCard;
 
 export function liveConversation() {
   const delegations = new Set<string>();
@@ -105,11 +115,13 @@ export function liveConversation() {
             id,
             generation,
             request,
-            prompt: `<realtime_delegation>\n  <input>${escapeXml(request)}</input>\n  <transcript_delta>${escapeXml(delta)}</transcript_delta>\n</realtime_delegation>`,
+            prompt: `<realtime_delegation>\n  <input>${escapeXml(request)}</input>\n  <transcript_delta>${escapeXml(delta)}</transcript_delta>\n</realtime_delegation>\n\n${liveCallHandoffInstructions}`,
           } as const;
         }
         case "delegation.context.appended":
           return { type: "ack", id: frame.delegation_item_id } as const;
+        case "session.context.appended":
+          return { type: "context-ack" } as const;
         case "session.closed":
         case "error":
           return { type: "closed" } as const;
