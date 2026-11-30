@@ -13071,5 +13071,15 @@
   "27d76249d09eb69f": "Granskningsguiden är klar",
   "faa3bb26abb39c93": "Granskningsguiden misslyckades",
   "b7df38b7d8792d78": "Öppna guiden",
-  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide"
+  "9e91e9a77b664e4e": "Kunde inte starta en granskningsguide",
+  "bc22dcd800990dcd": "Du har inte behörighet att skapa en tråd här.",
+  "1ffd9f8ab8d3f645": "Skapar den nya tråden…",
+  "194f0e6447065e92": "Tar bort den här sidochatten…",
+  "670969dbcf386a31": "Vänta tills det pågående svaret är klart.",
+  "22c3ba8249914dfa": "Tillgängligt när det första svaret är klart.",
+  "bed12973678b1548": "Behåller den här sidochatten och öppnar en ny tråd med konversationen.",
+  "dacae54602a07d9c": "Det gick inte att fortsätta i en ny tråd",
+  "5733df4254b68020": "Tråden skapades men kunde inte läsas in",
+  "0531c9d6e5d20b1d": "Anslut igen och öppna den nya tråden från trådlistan.",
+  "5533a8bc7aa85d73": "Fortsätt i en ny tråd"
 }

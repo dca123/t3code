@@ -5707,5 +5707,12 @@
   "ad208e3e32c85029": "Ocultar todo",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
+  "bc22dcd800990dcd": "No tienes permiso para crear un hilo aquí.",
+  "670969dbcf386a31": "Espera a que termine el turno actual.",
+  "22c3ba8249914dfa": "Disponible después de la primera respuesta completa.",
+  "dacae54602a07d9c": "No se pudo continuar en un hilo nuevo",
+  "5733df4254b68020": "El hilo se creó, pero no se cargó",
+  "0531c9d6e5d20b1d": "Vuelve a conectarte y abre el hilo nuevo desde la lista de hilos.",
+  "d31fad30d9ae6fcd": "Continuar en un hilo nuevo"
 }

@@ -1117,21 +1117,6 @@ export const stopThreadSession = Effect.fn("EnvironmentCommands.stopThreadSessio
   return result;
 });
 
-export const forkThreadFromRun = Effect.fn("EnvironmentCommands.forkThreadFromRun")(function* (
-  input: ForkThreadFromRunInput,
-) {
-  return yield* dispatch({
-    type: "thread.fork",
-    commandId: yield* allocateCommandId(input),
-    createdBy: "user",
-    creationSource: input.creationSource ?? "web",
-    sourceThreadId: input.sourceThreadId,
-    targetThreadId: input.targetThreadId,
-    sourcePoint: { type: "run", runId: input.runId },
-    ...(input.title === undefined ? {} : { title: input.title }),
-  });
-});
-
 /** Forks the thread's latest stable point into a hidden side chat; works while it runs. */
 export const forkSideChat = Effect.fn("EnvironmentCommands.forkSideChat")(function* (
   input: ForkSideChatInput,

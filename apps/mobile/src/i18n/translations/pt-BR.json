@@ -5707,5 +5707,12 @@
   "ad208e3e32c85029": "Ocultar todas",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Chamadas de ferramentas no chat",
-  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem."
+  "8d545d54c0a9e950": "Oculta os comandos, edições e pesquisas que os agentes executam. \"Ocultar bem-sucedidas\" mantém as falhas. Zen mostra só as respostas finais. Aprovações, perguntas e erros sempre aparecem.",
+  "bc22dcd800990dcd": "Você não tem permissão para criar uma conversa aqui.",
+  "670969dbcf386a31": "Aguarde o fim do turno atual.",
+  "22c3ba8249914dfa": "Disponível após a primeira resposta completa.",
+  "dacae54602a07d9c": "Não foi possível continuar em uma nova conversa",
+  "5733df4254b68020": "A conversa foi criada, mas não foi carregada",
+  "0531c9d6e5d20b1d": "Reconecte-se e abra a nova conversa pela lista de conversas.",
+  "d31fad30d9ae6fcd": "Continuar em uma nova conversa"
 }

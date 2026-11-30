@@ -13073,5 +13073,15 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide"
+  "9e91e9a77b664e4e": "Could not start a review guide",
+  "bc22dcd800990dcd": "You don't have permission to create a thread here.",
+  "1ffd9f8ab8d3f645": "Creating the new thread…",
+  "194f0e6447065e92": "Deleting this side chat…",
+  "670969dbcf386a31": "Wait for the current turn to finish.",
+  "22c3ba8249914dfa": "Available after the first completed reply.",
+  "bed12973678b1548": "Keep this side chat and open a new thread with its conversation.",
+  "dacae54602a07d9c": "Could not continue in a new thread",
+  "5733df4254b68020": "Thread created but not loaded",
+  "0531c9d6e5d20b1d": "Reconnect and open the new thread from the thread list.",
+  "5533a8bc7aa85d73": "Continue in new thread"
 }

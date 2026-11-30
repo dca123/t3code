@@ -13064,5 +13064,15 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
+  "bc22dcd800990dcd": "Vous n’avez pas l’autorisation de créer un fil ici.",
+  "1ffd9f8ab8d3f645": "Création du nouveau fil…",
+  "194f0e6447065e92": "Suppression de cette discussion parallèle…",
+  "670969dbcf386a31": "Attendez la fin du tour en cours.",
+  "22c3ba8249914dfa": "Disponible après la première réponse complète.",
+  "bed12973678b1548": "Conserve cette discussion parallèle et ouvre un nouveau fil avec son historique.",
+  "dacae54602a07d9c": "Impossible de continuer dans un nouveau fil",
+  "5733df4254b68020": "Le fil a été créé, mais n’a pas été chargé",
+  "0531c9d6e5d20b1d": "Reconnectez-vous et ouvrez le nouveau fil depuis la liste des fils.",
+  "5533a8bc7aa85d73": "Continuer dans un nouveau fil"
 }

@@ -1,14 +1,123 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import {
+  MessageId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts";
+
+import { v2Now, v2Projection } from "./orchestrationV2TestFixtures.ts";
 
 import {
   canForkProjectedAssistantItem,
   deriveThreadQueueWorkflowState,
   getUserQueuedThreadRuns,
   resolveLatestMergeBackRun,
+  sideChatContinuation,
   threadCanSteer,
   threadSupportsProviderHandoff,
 } from "./threadWorkflows.ts";
+
+function sideChatRun(
+  name: string,
+  ordinal: number,
+  status: OrchestrationV2Run["status"],
+): OrchestrationV2Run {
+  return {
+    id: RunId.make(name),
+    threadId: v2Projection.thread.id,
+    ordinal,
+    providerInstanceId: v2Projection.thread.providerInstanceId,
+    modelSelection: v2Projection.thread.modelSelection,
+    providerThreadId: null,
+    userMessageId: MessageId.make(`${name}-prompt`),
+    rootNodeId: null,
+    activeAttemptId: null,
+    status,
+    queuePosition: null,
+    requestedAt: v2Now,
+    startedAt: v2Now,
+    completedAt: status === "running" ? null : v2Now,
+    checkpointId: null,
+    contextHandoffId: null,
+  };
+}
+
+function sideChatReply(run: OrchestrationV2Run) {
+  return {
+    id: TurnItemId.make(`${run.id}-reply`),
+    threadId: run.threadId,
+    type: "assistant_message",
+    runId: run.id,
+    nodeId: null,
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: run.ordinal,
+    status: "completed",
+    title: null,
+    startedAt: v2Now,
+    completedAt: v2Now,
+    updatedAt: v2Now,
+    messageId: MessageId.make(`${run.id}-reply`),
+    text: "The side chat's reply.",
+    streaming: false,
+  } satisfies OrchestrationV2ThreadProjection["turnItems"][number];
+}
+
+describe("side chat continuation", () => {
+  it("offers the newest completed reply, not a newer completed run without a reply", () => {
+    const first = sideChatRun("first", 1, "completed");
+    const second = sideChatRun("second", 2, "completed");
+    const noReply = sideChatRun("no-reply", 3, "completed");
+
+    expect(
+      sideChatContinuation(
+        {
+          runs: [noReply, second, first],
+          turnItems: [sideChatReply(first), sideChatReply(second)],
+        },
+        false,
+      ),
+    ).toEqual({ kind: "ready", runId: second.id });
+  });
+
+  it("requires a reply from the side chat itself, even when it inherited a reply", () => {
+    const rundown = sideChatRun("finished-without-reply", 1, "completed");
+    const parentId = ThreadId.make("parent");
+    const parentRun = { ...sideChatRun("parent-run", 1, "completed"), threadId: parentId };
+    const inheritedReply = sideChatReply(parentRun);
+    const projection = {
+      ...v2Projection,
+      runs: [rundown],
+      visibleTurnItems: [
+        {
+          position: 0,
+          visibility: "inherited",
+          sourceThreadId: parentId,
+          sourceItemId: inheritedReply.id,
+          item: inheritedReply,
+        },
+      ],
+    } satisfies OrchestrationV2ThreadProjection;
+
+    expect(sideChatContinuation(projection, false)).toEqual({ kind: "no-reply" });
+  });
+
+  it("blocks a fork from an earlier reply while a turn is running", () => {
+    const first = sideChatRun("first-completed", 1, "completed");
+    const running = sideChatRun("running", 2, "running");
+    const turnItems = [sideChatReply(first)];
+
+    expect(sideChatContinuation({ runs: [first, running], turnItems }, false)).toEqual({
+      kind: "running",
+    });
+    expect(sideChatContinuation({ runs: [first], turnItems }, true)).toEqual({ kind: "running" });
+  });
+});
 
 const capabilities = (input?: {
   readonly queued?: boolean;

@@ -3,6 +3,7 @@ import {
   CommandId,
   ContextTransferId,
   EnvironmentId,
+  isListedThreadLineage,
   MessageId,
   type ModelSelection,
   type OrchestrationV2AppThread,
@@ -112,7 +113,10 @@ function makeSourceProjection(sourceRun: OrchestrationV2Run): OrchestrationV2Thr
 const planFork = (
   sourceRun: OrchestrationV2Run,
   sourceProjection = makeSourceProjection(sourceRun),
-  options: { readonly sideChat?: boolean } = {},
+  options: Pick<
+    Parameters<ThreadForkService.ThreadForkServiceV2Shape["plan"]>[0],
+    "sideChat" | "title"
+  > = {},
 ) =>
   Effect.gen(function* () {
     const service = yield* ThreadForkService.ThreadForkServiceV2;
@@ -293,6 +297,44 @@ it.effect("rejects in-progress and rolled-back fork sources", () =>
   }),
 );
 
+it.effect("continues a side chat as a listed fork with its title and run ancestry", () =>
+  Effect.gen(function* () {
+    const sourceRun = makeSourceRun("completed");
+    const rootThreadId = ThreadId.make("thread:side-chat-parent");
+    const sourceProjection = makeSourceProjection(sourceRun);
+    const title = "Investigate the build error";
+    const sideChat = {
+      ...sourceProjection,
+      thread: {
+        ...sourceProjection.thread,
+        title,
+        lineage: {
+          parentThreadId: rootThreadId,
+          rootThreadId,
+          relationshipToParent: "fork",
+          sideChat: true,
+        },
+      },
+    } satisfies OrchestrationV2ThreadProjection;
+
+    const { targetThread, transfer } = yield* planFork(sourceRun, sideChat, { title });
+
+    assert.isTrue(isListedThreadLineage(targetThread.lineage));
+    assert.deepEqual(targetThread.lineage, {
+      parentThreadId: sourceThreadId,
+      relationshipToParent: "fork",
+      rootThreadId,
+    });
+    assert.equal(targetThread.title, title);
+    assert.deepEqual(targetThread.forkedFrom, {
+      type: "run",
+      threadId: sourceThreadId,
+      runId: sourceRunId,
+    });
+    assert.deepEqual(transfer.sourcePoint, { threadId: sourceThreadId, runId: sourceRunId });
+  }),
+);
+
 it.effect("marks only requested forks as side chats and inherits parent permissions", () =>
   Effect.gen(function* () {
     const sourceRun = makeSourceRun("completed");
@@ -327,9 +369,6 @@ it.effect("marks only requested forks as side chats and inherits parent permissi
         lineage: { ...sideChatSource.thread.lineage, sideChat: true },
       },
     };
-    const forkOfSideChat = yield* planFork(sourceRun, sideChatProjection);
-    assert.isUndefined(forkOfSideChat.targetThread.lineage.sideChat);
-    assert.equal(forkOfSideChat.targetThread.runtimeMode, "full-access");
 
     const nested = yield* planFork(sourceRun, sideChatProjection, { sideChat: true }).pipe(
       Effect.flip,

@@ -1,5 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/models";
+import { sideChatContinuation } from "@t3tools/client-runtime/state/thread-workflows";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import {
   isAtomCommandInterrupted,
@@ -8,6 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
+import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -17,6 +21,7 @@ import { ComposerHandleContext } from "../../composerHandleContext";
 import { useClientSettings } from "../../hooks/useSettings";
 import { releaseComposerDraftUploads } from "../../lib/composerDraftUploads";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
+import { newThreadId } from "../../lib/utils";
 import { readLocalApi } from "../../localApi";
 import {
   hostRightPanel,
@@ -24,11 +29,16 @@ import {
   type ThreadSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
-import { useQuietThreadProjection, useQuietThreadShell } from "../../state/entities";
+import {
+  useQuietThreadProjection,
+  useQuietThreadShell,
+  waitForThreadShell,
+} from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { useEnvironmentShellStatus } from "../../state/shell";
 import { threadEnvironment, useEnvironmentThread } from "../../state/threads";
 import {
+  buildThreadRouteParams,
   isThreadRouteSnapshotAuthoritative,
   resolveThreadRouteRenderState,
 } from "../../threadRoutes";
@@ -93,8 +103,65 @@ export default function SideThreadPane(props: {
   const isSideChat = kind === "side-chat";
   const canOperate = useEnvironmentScope(parentRef.environmentId, AuthOrchestrationOperateScope);
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
+  const canFork = useAtomValue(
+    threadEnvironment.forkFromRun.permissionAtom(parentRef.environmentId),
+  );
+  const forkFromRun = useAtomCommand(threadEnvironment.forkFromRun, { reportFailure: false });
+  const navigate = useNavigate();
   const confirmThreadDelete = useClientSettings((settings) => settings.confirmThreadDelete);
   const [deleting, setDeleting] = useState(false);
+  const [continuing, setContinuing] = useState(false);
+  const continuation = sideChatContinuation(
+    projection ?? null,
+    threadRuntimeIsActive(shell?.runtime),
+  );
+  const continuationTooltip = () => {
+    if (!canFork) return gt("You don't have permission to create a thread here.");
+    if (continuing) return gt("Creating the new thread…");
+    if (deleting) return gt("Deleting this side chat…");
+    if (continuation.kind === "running") return gt("Wait for the current turn to finish.");
+    if (continuation.kind === "no-reply") return gt("Available after the first completed reply.");
+    return gt("Keep this side chat and open a new thread with its conversation.");
+  };
+  const canContinue = canFork && !deleting && !continuing && continuation.kind === "ready";
+  const continueSideChat = async () => {
+    if (!canContinue || thread === null || continuation.kind !== "ready") return;
+    setContinuing(true);
+    const target = scopeThreadRef(threadRef.environmentId, newThreadId());
+    const result = await forkFromRun({
+      environmentId: target.environmentId,
+      input: {
+        sourceThreadId: threadId,
+        targetThreadId: target.threadId,
+        runId: continuation.runId,
+        title: thread.title,
+      },
+    });
+    if (result._tag === "Failure") {
+      setContinuing(false);
+      if (!isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        toastManager.add({
+          type: "error",
+          title: gt("Could not continue in a new thread"),
+          ...(error instanceof Error ? { description: error.message } : {}),
+        });
+      }
+      return;
+    }
+    const ready = await waitForThreadShell(target);
+    setContinuing(false);
+    if (!ready) {
+      toastManager.add({
+        type: "error",
+        title: gt("Thread created but not loaded"),
+        description: gt("Reconnect and open the new thread from the thread list."),
+      });
+      return;
+    }
+    useRightPanelStore.getState().closeSurface(parentRef, surface.id);
+    await navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(target) });
+  };
   // Closing an unused side chat deletes it, which would leave the link unreadable.
   const canAddToChat = shell !== null && shell.latestUserMessageAt !== null;
   const addToChat = () => {
@@ -178,11 +245,25 @@ export default function SideThreadPane(props: {
             }
             side="bottom"
           />
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-disabled={!canContinue || undefined}
+                onClick={() => void continueSideChat()}
+              >
+                <T>Continue in new thread</T>
+              </Button>
+            }
+            label={continuationTooltip()}
+            side="bottom"
+          />
           <Button
             variant="ghost"
             size="icon-xs"
             aria-label={gt("Delete side chat")}
-            disabled={!canOperate || shell === null || deleting}
+            disabled={!canOperate || shell === null || deleting || continuing}
             onClick={() => void deleteSideChat()}
           >
             <Trash2Icon />

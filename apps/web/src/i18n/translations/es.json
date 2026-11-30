@@ -13059,5 +13059,15 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
+  "bc22dcd800990dcd": "No tienes permiso para crear un hilo aquí.",
+  "1ffd9f8ab8d3f645": "Creando el nuevo hilo…",
+  "194f0e6447065e92": "Eliminando este chat lateral…",
+  "670969dbcf386a31": "Espera a que termine el turno actual.",
+  "22c3ba8249914dfa": "Disponible después de la primera respuesta completa.",
+  "bed12973678b1548": "Conserva este chat lateral y abre un nuevo hilo con su conversación.",
+  "dacae54602a07d9c": "No se pudo continuar en un hilo nuevo",
+  "5733df4254b68020": "El hilo se creó, pero no se cargó",
+  "0531c9d6e5d20b1d": "Vuelve a conectarte y abre el hilo nuevo desde la lista de hilos.",
+  "5533a8bc7aa85d73": "Continuar en un hilo nuevo"
 }

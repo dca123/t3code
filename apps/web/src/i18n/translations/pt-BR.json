@@ -13064,5 +13064,15 @@
   "27d76249d09eb69f": "Guia de revisão pronto",
   "faa3bb26abb39c93": "O guia de revisão falhou",
   "b7df38b7d8792d78": "Abrir guia",
-  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão"
+  "9e91e9a77b664e4e": "Não foi possível iniciar um guia de revisão",
+  "bc22dcd800990dcd": "Você não tem permissão para criar uma conversa aqui.",
+  "1ffd9f8ab8d3f645": "Criando a nova conversa…",
+  "194f0e6447065e92": "Excluindo este chat lateral…",
+  "670969dbcf386a31": "Aguarde o fim do turno atual.",
+  "22c3ba8249914dfa": "Disponível após a primeira resposta completa.",
+  "bed12973678b1548": "Mantém este chat lateral e abre uma nova conversa com o histórico.",
+  "dacae54602a07d9c": "Não foi possível continuar em uma nova conversa",
+  "5733df4254b68020": "A conversa foi criada, mas não foi carregada",
+  "0531c9d6e5d20b1d": "Reconecte-se e abra a nova conversa pela lista de conversas.",
+  "5533a8bc7aa85d73": "Continuar em uma nova conversa"
 }

@@ -13064,5 +13064,15 @@
   "27d76249d09eb69f": "Review-Leitfaden bereit",
   "faa3bb26abb39c93": "Review-Leitfaden fehlgeschlagen",
   "b7df38b7d8792d78": "Leitfaden öffnen",
-  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden"
+  "9e91e9a77b664e4e": "Review-Leitfaden konnte nicht gestartet werden",
+  "bc22dcd800990dcd": "Du hast keine Berechtigung, hier einen Thread zu erstellen.",
+  "1ffd9f8ab8d3f645": "Neuer Thread wird erstellt…",
+  "194f0e6447065e92": "Dieser Nebenchat wird gelöscht…",
+  "670969dbcf386a31": "Warte, bis die aktuelle Antwort abgeschlossen ist.",
+  "22c3ba8249914dfa": "Nach der ersten vollständigen Antwort verfügbar.",
+  "bed12973678b1548": "Behält diesen Nebenchat bei und öffnet einen neuen Thread mit seinem Verlauf.",
+  "dacae54602a07d9c": "Fortsetzen in einem neuen Thread fehlgeschlagen",
+  "5733df4254b68020": "Thread erstellt, aber nicht geladen",
+  "0531c9d6e5d20b1d": "Stelle die Verbindung wieder her und öffne den neuen Thread aus der Thread-Liste.",
+  "5533a8bc7aa85d73": "In neuem Thread fortsetzen"
 }

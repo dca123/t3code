@@ -5713,5 +5713,12 @@
   "ad208e3e32c85029": "Dölj alla",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
+  "bc22dcd800990dcd": "Du har inte behörighet att skapa en tråd här.",
+  "670969dbcf386a31": "Vänta tills det pågående svaret är klart.",
+  "22c3ba8249914dfa": "Tillgängligt när det första svaret är klart.",
+  "dacae54602a07d9c": "Det gick inte att fortsätta i en ny tråd",
+  "5733df4254b68020": "Tråden skapades men kunde inte läsas in",
+  "0531c9d6e5d20b1d": "Anslut igen och öppna den nya tråden från trådlistan.",
+  "d31fad30d9ae6fcd": "Fortsätt i en ny tråd"
 }

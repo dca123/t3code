@@ -5715,5 +5715,12 @@
   "ad208e3e32c85029": "Hide all",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool calls in chat",
-  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show."
+  "8d545d54c0a9e950": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "bc22dcd800990dcd": "You don't have permission to create a thread here.",
+  "670969dbcf386a31": "Wait for the current turn to finish.",
+  "22c3ba8249914dfa": "Available after the first completed reply.",
+  "dacae54602a07d9c": "Could not continue in a new thread",
+  "5733df4254b68020": "Thread created but not loaded",
+  "0531c9d6e5d20b1d": "Reconnect and open the new thread from the thread list.",
+  "d31fad30d9ae6fcd": "Continue in new thread"
 }

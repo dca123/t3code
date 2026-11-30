@@ -5713,5 +5713,12 @@
   "ad208e3e32c85029": "Alle ausblenden",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Tool-Aufrufe im Chat",
-  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt."
+  "8d545d54c0a9e950": "Die Befehle, Bearbeitungen und Suchen ausblenden, die Agenten ausführen. „Erfolgreiche ausblenden“ behält Fehler. „Zen“ zeigt nur endgültige Antworten. Genehmigungen, Fragen und Fehler werden immer angezeigt.",
+  "bc22dcd800990dcd": "Du hast keine Berechtigung, hier einen Thread zu erstellen.",
+  "670969dbcf386a31": "Warte, bis die aktuelle Antwort abgeschlossen ist.",
+  "22c3ba8249914dfa": "Nach der ersten vollständigen Antwort verfügbar.",
+  "dacae54602a07d9c": "Fortsetzen in einem neuen Thread fehlgeschlagen",
+  "5733df4254b68020": "Thread erstellt, aber nicht geladen",
+  "0531c9d6e5d20b1d": "Stelle die Verbindung wieder her und öffne den neuen Thread aus der Thread-Liste.",
+  "d31fad30d9ae6fcd": "In neuem Thread fortsetzen"
 }

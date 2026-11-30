@@ -48,6 +48,36 @@ export function resolveActiveThreadRun(projection: Pick<Projection, "runs">): Ru
   return projection.runs.findLast((run) => ACTIVE_RUN_STATUSES.has(run.status)) ?? null;
 }
 
+export function sideChatContinuation(
+  projection: Pick<Projection, "runs" | "turnItems"> | null,
+  activeInShell: boolean,
+) {
+  if (activeInShell || (projection !== null && resolveActiveThreadRun(projection) !== null)) {
+    return { kind: "running" } as const;
+  }
+  if (projection === null) return { kind: "no-reply" } as const;
+
+  const repliedRunIds = new Set(
+    projection.turnItems.flatMap((item) =>
+      item.type === "assistant_message" && item.status === "completed" && item.runId !== null
+        ? [item.runId]
+        : [],
+    ),
+  );
+  const latest = projection.runs.reduce<Run | null>(
+    (previous, run) =>
+      run.status === "completed" &&
+      repliedRunIds.has(run.id) &&
+      (previous === null || run.ordinal > previous.ordinal)
+        ? run
+        : previous,
+    null,
+  );
+  return latest === null
+    ? ({ kind: "no-reply" } as const)
+    : ({ kind: "ready", runId: latest.id } as const);
+}
+
 /**
  * A successfully finished provider turn remains in `waiting` while its
  * checkpoint is captured. Keep that newest turn available for merge-back

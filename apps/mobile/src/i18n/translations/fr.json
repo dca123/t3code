@@ -5707,5 +5707,12 @@
   "ad208e3e32c85029": "Tout masquer",
   "3328503592789bed": "Zen",
   "856812e7e1fc445e": "Appels d’outils dans la discussion",
-  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours."
+  "8d545d54c0a9e950": "Masque les commandes, modifications et recherches lancées par les agents. Masquer les réussis garde les échecs. Zen n’affiche que les réponses finales. Les approbations, questions et erreurs s’affichent toujours.",
+  "bc22dcd800990dcd": "Vous n’avez pas l’autorisation de créer un fil ici.",
+  "670969dbcf386a31": "Attendez la fin du tour en cours.",
+  "22c3ba8249914dfa": "Disponible après la première réponse complète.",
+  "dacae54602a07d9c": "Impossible de continuer dans un nouveau fil",
+  "5733df4254b68020": "Le fil a été créé, mais n’a pas été chargé",
+  "0531c9d6e5d20b1d": "Reconnectez-vous et ouvrez le nouveau fil depuis la liste des fils.",
+  "d31fad30d9ae6fcd": "Continuer dans un nouveau fil"
 }
