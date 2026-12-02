@@ -10,6 +10,18 @@ export const ThreadVoiceStartInput = Schema.Struct({
   sdp: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32_768)),
 });
 export const ThreadVoiceStartResult = Schema.Struct({ sdp: Schema.String });
+export const ThreadVoiceLogInput = Schema.Struct({
+  ...ThreadVoiceEndInput.fields,
+  threadId: ThreadId,
+});
+
+export function threadVoiceCallRowId(messageId: MessageId) {
+  const prefix = "voice-call:";
+  return messageId.startsWith(prefix) ? messageId.slice(prefix.length) : null;
+}
+
+export const isThreadVoiceCardRequest = (messageId: MessageId) =>
+  messageId.startsWith("voice-card-request:");
 
 export const THREAD_VOICE_SILENCE_MS = 300_000;
 

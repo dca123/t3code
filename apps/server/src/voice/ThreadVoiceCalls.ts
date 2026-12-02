@@ -6,6 +6,7 @@ import {
   ThreadVoiceError,
   TurnItemId,
   type RunId,
+  type ThreadVoiceLogInput,
   type ThreadVoiceReportInput,
   type ThreadVoiceStartInput,
   type ThreadVoiceStartResult,
@@ -30,9 +31,10 @@ import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as GptLiveCall from "./GptLiveCall.ts";
-import { LessonCards, lessonCardAppend } from "./LessonCards.ts";
+import { LessonCards, lessonCardAppend, requestLessonCard } from "./LessonCards.ts";
 import { liveConversation, speakableAppends } from "./LiveConversation.ts";
-import { threadVoiceContext } from "./ThreadVoiceContext.ts";
+import * as ThreadVoiceCallLog from "./ThreadVoiceCallLog.ts";
+import { threadVoiceContext, threadVoiceOpening } from "./ThreadVoiceContext.ts";
 import { delegatedSubtraction } from "./VoiceCalculator.ts";
 
 type CallConnection = {
@@ -42,6 +44,9 @@ type CallConnection = {
   ) => Effect.Effect<typeof ThreadVoiceStartResult.Type, ThreadVoiceError>;
   readonly end: (callId: string) => Effect.Effect<void>;
   readonly report: (input: typeof ThreadVoiceReportInput.Type) => Effect.Effect<void>;
+  readonly readLog: (
+    input: typeof ThreadVoiceLogInput.Type,
+  ) => Effect.Effect<string | null, ThreadVoiceError>;
 };
 
 export class ThreadVoiceCalls extends Context.Service<
@@ -56,6 +61,7 @@ export const disabledConnection: CallConnection = {
   start: () => Effect.fail(new ThreadVoiceError({ reason: "disabled" })),
   end: () => Effect.void,
   report: () => Effect.void,
+  readLog: () => Effect.succeed(null),
 };
 export const layerDisabled = Layer.succeed(ThreadVoiceCalls, {
   connection: Effect.succeed(disabledConnection),
@@ -73,11 +79,15 @@ const isApproval = Schema.is(ProviderRequestKind);
 const emptyAnswer: Answer = { text: "", card: null };
 
 const make = Effect.gen(function* () {
+  const logs = yield* ThreadVoiceCallLog.ThreadVoiceCallLog;
+  const readLog: CallConnection["readLog"] = (input) =>
+    logs.read(input).pipe(Effect.mapError(GptLiveCall.connectionFailure));
   const enabled = yield* Config.Boolean("T3CODE_EXPERIMENTAL_THREAD_VOICE").pipe(
     Config.withDefault(false),
     Effect.orElseSucceed(() => false),
   );
-  if (!enabled) return ThreadVoiceCalls.of({ connection: Effect.succeed(disabledConnection) });
+  if (!enabled)
+    return ThreadVoiceCalls.of({ connection: Effect.succeed({ ...disabledConnection, readLog }) });
   const threads = yield* ThreadManagement.ThreadManagementService;
   const events = yield* EventSink.EventSinkV2;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -110,23 +120,10 @@ const make = Effect.gen(function* () {
             .getTimelinePage(input.threadId, { view: "messages", limit: 8 })
             .pipe(Effect.mapError(GptLiveCall.connectionFailure))).items
         : recent.items;
-    let queuedCard: Answer["card"] = null;
-    for (const { sourceThreadId, visibility, item } of recent.items.toReversed()) {
-      if (sourceThreadId !== input.threadId || visibility !== "local") continue;
-      const text = lessonCards?.get(input.threadId, item.id);
-      if (text == null) continue;
-      queuedCard = { id: item.id, text };
-      break;
-    }
-    const context = threadVoiceContext({ thread, opening, recent: recent.items });
-    const offer = yield* GptLiveCall.open(input.sdp, context).pipe(
-      Effect.provideContext(fileContext),
-    );
-    yield* Deferred.succeed(ready, { sdp: offer.sdp });
-    yield* Effect.logDebug("Thread voice call created");
-    const live = yield* offer.connect;
-    yield* Effect.logDebug("Thread voice call connected");
 
+    const context = threadVoiceContext({ thread, opening, recent: recent.items });
+    const opener = threadVoiceOpening({ thread, recent: recent.items });
+    const log = yield* logs.open(input).pipe(Effect.mapError(GptLiveCall.connectionFailure));
     const conversation = liveConversation();
     const pending = yield* Queue.bounded<LiveEvent | Completion | Approval | Exercise>(128);
     const scope = yield* Scope.Scope;
@@ -134,7 +131,7 @@ const make = Effect.gen(function* () {
     const started = new Map<string, DateTime.Utc>();
     const announcedApprovals = new Set<string>();
     const appendedCards = new Set<TurnItemId>();
-    let learnerSpoke = false;
+
     let epoch = 0;
     const target = { projectId: thread.projectId, threadId: input.threadId };
 
@@ -204,6 +201,21 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(GptLiveCall.connectionFailure));
     });
 
+    yield* record({
+      id: MessageId.make(`voice-call:${input.callId}`),
+      role: "assistant",
+      text: "Voice call",
+      complete: true,
+    });
+    const offer = yield* GptLiveCall.open(input.sdp, context).pipe(
+      Effect.provideContext(fileContext),
+    );
+    yield* Deferred.succeed(ready, { sdp: offer.sdp });
+    yield* Effect.logDebug("Thread voice call created");
+    const live = yield* offer.connect((frame) => log({ direction: "sent", frame }));
+    yield* log({ direction: "local", event: "connected" });
+    yield* Effect.logDebug("Thread voice call connected");
+
     const reply = Effect.fn("ThreadVoiceCalls.finalAnswer")(function* (runId: RunId) {
       const { run } = yield* threads.waitForThread({ ...target, runId, timeoutMs: 86_400_000 });
       if (run?.status !== "completed") return emptyAnswer;
@@ -234,13 +246,11 @@ const make = Effect.gen(function* () {
       card: NonNullable<Answer["card"]>,
     ) {
       if (appendedCards.has(card.id)) return;
-      if (!learnerSpoke) {
-        queuedCard = card;
-        return;
-      }
-      yield* live.writer
+
+      yield* live
         .write(lessonCardAppend(card.text))
         .pipe(Effect.mapError(GptLiveCall.connectionFailure));
+      yield* log({ direction: "local", event: "card-sent", cardId: card.id });
       appendedCards.add(card.id);
       yield* Effect.logDebug("Thread voice sent a lesson card");
     });
@@ -258,10 +268,33 @@ const make = Effect.gen(function* () {
       });
       for (const append of appends) {
         if (generation !== conversation.generation()) break;
-        yield* live.writer.write(append).pipe(Effect.mapError(GptLiveCall.connectionFailure));
+        yield* live.write(append).pipe(Effect.mapError(GptLiveCall.connectionFailure));
       }
       if (appends.length > 0)
         yield* Effect.logDebug("Thread voice appended speech", { chunks: appends.length });
+    });
+
+    const startLesson = Effect.fn("ThreadVoiceCalls.startLesson")(function* () {
+      yield* speak(null, conversation.generation(), opener.speech);
+      if (opener.question === null || lessonCards === null) return;
+      const id = `voice-card-request:${input.callId}`;
+      yield* threads
+        .sendToThread({
+          ...target,
+          commandId: CommandId.make(id),
+          messageId: MessageId.make(id),
+          text: requestLessonCard(opener.question),
+          attachments: [],
+          mode: "queue",
+          createdBy: "system",
+          creationSource: "server",
+        })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Thread voice lesson card request failed", { failure: error._tag }),
+          ),
+          Effect.forkIn(scope),
+        );
     });
 
     const submit = Effect.fn("ThreadVoiceCalls.submit")(function* (
@@ -313,6 +346,7 @@ const make = Effect.gen(function* () {
       while (true) {
         const frames = yield* live.reader.pull.pipe(Effect.mapError(GptLiveCall.connectionFailure));
         for (const frame of frames) {
+          yield* log({ direction: "received", frame });
           const event = conversation.receive(frame);
           if (event.type !== "ignore") yield* Queue.offer(pending, event);
         }
@@ -372,9 +406,16 @@ const make = Effect.gen(function* () {
         );
     }
     const handleEvents = Effect.gen(function* () {
+      let greeted = false;
       while (true) {
         const event = yield* Queue.take(pending);
         switch (event.type) {
+          case "started":
+            if (!greeted) {
+              greeted = true;
+              yield* startLesson();
+            }
+            break;
           case "closed":
             return;
           case "ignore":
@@ -387,12 +428,7 @@ const make = Effect.gen(function* () {
             break;
           case "transcript": {
             if (!event.text) break;
-            if (event.role === "user" && event.complete && !learnerSpoke) {
-              learnerSpoke = true;
-              const card = queuedCard;
-              queuedCard = null;
-              if (card !== null) yield* appendExercise(card);
-            }
+
             yield* record({ ...event, id: MessageId.make(`voice:${input.callId}:${event.id}`) });
             break;
           }
@@ -492,7 +528,7 @@ const make = Effect.gen(function* () {
     }) {
       yield* Effect.annotateCurrentSpan({ callId, threadId, observation: _tag, ...fields });
     });
-    return { enabled, start, end, report };
+    return { enabled, start, end, report, readLog };
   });
   return ThreadVoiceCalls.of({ connection });
 });

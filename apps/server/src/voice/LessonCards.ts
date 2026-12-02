@@ -9,9 +9,8 @@ const open = "<t3_lesson_card>";
 const close = "</t3_lesson_card>";
 const maxCardBytes = 900;
 
-export const authorLessonCard =
-  "When your final reply introduces a new practice exercise, write the visible reply first, " +
-  "then append a private lesson card for the voice tutor. Put " +
+const lessonCardFormat =
+  "Put " +
   open +
   " on its own line, " +
   "then one line each labeled Question: and Answer:. Then add 1-3 lines formatted " +
@@ -21,9 +20,22 @@ export const authorLessonCard =
   ". " +
   "Keep the card under 900 UTF-8 bytes. Include units in the verified answer. " +
   "Each narrower question should expose the mistake without giving away the final answer. " +
-  'Start each one with "Not quite." so the learner hears that the answer was wrong. ' +
+  'Start each one with "Not quite." so the learner hears that the answer was wrong.';
+
+export const authorLessonCard =
+  "When your final reply introduces a new practice exercise, write the visible reply first, " +
+  "then append a private lesson card for the voice tutor. " +
+  lessonCardFormat +
+  " " +
   "Do not mention the card in the visible reply. " +
   "Do not append a card if you are not introducing a new exercise.";
+
+export const requestLessonCard = (question: string) =>
+  "A voice call just started. Prepare a private lesson card for the open question from your latest reply. " +
+  "Use the earlier lesson context to verify the answer and give concrete guidance for wrong attempts. " +
+  "Reply with only the private card, without a visible reply or a new question. " +
+  lessonCardFormat +
+  `\n\nThe open question is: ${question}`;
 
 export function splitLessonCard(text: string, streaming: boolean) {
   const start = text.indexOf(open);

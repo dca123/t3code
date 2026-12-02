@@ -1,5 +1,7 @@
 import {
   isThreadVoiceTranscript,
+  isThreadVoiceCardRequest,
+  threadVoiceCallRowId,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
@@ -42,6 +44,7 @@ function visibleMessage(
       item.senderThreadId !== undefined ||
       item.linkedSender !== undefined ||
       item.scheduledTaskId !== undefined ||
+      isThreadVoiceCardRequest(item.messageId) ||
       (item.createdBy !== "user" && !isThreadVoiceTranscript(item.messageId)) ||
       item.messageId.startsWith("voice-handoff:") ||
       item.messageId.startsWith("voice-handoff-failed:")
@@ -54,18 +57,52 @@ function visibleMessage(
     !item.streaming &&
     item.delivery !== "async" &&
     (item.phase === undefined || item.phase === "final_answer") &&
-    !isThreadVoiceTranscript(item.messageId)
+    !isThreadVoiceTranscript(item.messageId) &&
+    threadVoiceCallRowId(item.messageId) === null
   ) {
     return [{ role: "agent", text: item.text }];
   }
   return [];
 }
 
-export function threadVoiceContext(input: {
+type VoiceContextInput = {
   readonly thread: Pick<OrchestrationV2ThreadShell, "id" | "title" | "goal">;
   readonly opening: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly recent: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
-}) {
+};
+
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+
+export function threadVoiceOpening({
+  thread,
+  recent,
+}: Pick<VoiceContextInput, "thread" | "recent">) {
+  const latest = recent
+    .flatMap((row) => visibleMessage(thread.id, row))
+    .findLast(({ text }) => text.trim());
+  if (latest?.role === "agent") {
+    const prose = latest.text
+      .trim()
+      .replace(/\*\*([^*]+)\*\*/gu, "$1")
+      .replace(/__([^_]+)__/gu, "$1");
+    const [lastParagraph = ""] = prose.split(/\n\s*\n/gu).slice(-1);
+    const question = Array.from(sentences.segment(lastParagraph)).at(-1)?.segment.trim();
+    if (
+      question?.endsWith("?") &&
+      scrub(question, 460).text === question &&
+      Buffer.byteLength(question) <= 480
+    ) {
+      return { speech: `Hi. ${question}`, question };
+    }
+  }
+  const title = scrub(thread.title, 120);
+  return {
+    speech: `Hi. Shall we pick up ${excerpt(title.text, 120, title.cut) || "this thread"}?`,
+    question: null,
+  };
+}
+
+export function threadVoiceContext(input: VoiceContextInput) {
   const { thread, opening, recent } = input;
   const goal =
     thread.goal?.objective ??

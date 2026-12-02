@@ -31,7 +31,7 @@ const Frame = Schema.Union([
     delegation_item_id: Schema.String,
   }),
   Schema.Struct({ type: Schema.Literal("session.context.appended") }),
-  Schema.Struct({ type: Schema.Literals(["session.closed", "error"]) }),
+  Schema.Struct({ type: Schema.Literals(["session.started", "session.closed", "error"]) }),
 ]);
 const decode = Schema.decodeUnknownOption(Schema.fromJsonString(Frame));
 const decoder = new TextDecoder();
@@ -122,6 +122,8 @@ export function liveConversation() {
           return { type: "ack", id: frame.delegation_item_id } as const;
         case "session.context.appended":
           return { type: "context-ack" } as const;
+        case "session.started":
+          return { type: "started" } as const;
         case "session.closed":
         case "error":
           return { type: "closed" } as const;

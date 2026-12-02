@@ -56,6 +56,7 @@ import * as PullRequestHttp from "./pullRequest/http.ts";
 import * as SpeechModelStore from "./speech/SpeechModelStore.ts";
 import * as SpeechService from "./speech/SpeechService.ts";
 import * as ThreadVoiceCalls from "./voice/ThreadVoiceCalls.ts";
+import * as ThreadVoiceCallLog from "./voice/ThreadVoiceCallLog.ts";
 import * as LessonCards from "./voice/LessonCards.ts";
 import * as CloudSpeech from "./speech/CloudSpeech.ts";
 import { speechHttpApiLayer } from "./speech/http.ts";
@@ -971,7 +972,9 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
   Layer.provide(
     ThreadVoiceCalls.layer.pipe(
-      Layer.provide(Layer.merge(RuntimeLayer.layerEventSink, LessonCards.layer)),
+      Layer.provide(
+        Layer.mergeAll(RuntimeLayer.layerEventSink, LessonCards.layer, ThreadVoiceCallLog.layer),
+      ),
     ),
   ),
   Layer.provide(layerServerSettings),

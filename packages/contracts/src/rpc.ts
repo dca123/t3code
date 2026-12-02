@@ -9,6 +9,7 @@ import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import {
   ThreadVoiceEndInput,
   ThreadVoiceError,
+  ThreadVoiceLogInput,
   ThreadVoiceReportInput,
   ThreadVoiceStartInput,
   ThreadVoiceStartResult,
@@ -601,6 +602,7 @@ export const WS_METHODS = {
   threadVoiceStart: "threadVoice.start",
   threadVoiceEnd: "threadVoice.end",
   threadVoiceReport: "threadVoice.report",
+  threadVoiceLog: "threadVoice.log",
   serverGetNpmRelease: "server.getNpmRelease",
   serverRefreshProviders: "server.refreshProviders",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
@@ -783,6 +785,11 @@ const WsServerProbeRpc = Rpc.make(WS_METHODS.serverProbe, {
 const WsThreadVoiceStartRpc = Rpc.make(WS_METHODS.threadVoiceStart, {
   payload: ThreadVoiceStartInput,
   success: ThreadVoiceStartResult,
+  error: Schema.Union([ThreadVoiceError, EnvironmentAuthorizationError]),
+});
+const WsThreadVoiceLogRpc = Rpc.make(WS_METHODS.threadVoiceLog, {
+  payload: ThreadVoiceLogInput,
+  success: Schema.NullOr(Schema.String),
   error: Schema.Union([ThreadVoiceError, EnvironmentAuthorizationError]),
 });
 const WsThreadVoiceEndRpc = Rpc.make(WS_METHODS.threadVoiceEnd, {
@@ -2552,6 +2559,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsThreadVoiceStartRpc,
   WsThreadVoiceEndRpc,
   WsThreadVoiceReportRpc,
+  WsThreadVoiceLogRpc,
   WsServerRefreshProvidersRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,

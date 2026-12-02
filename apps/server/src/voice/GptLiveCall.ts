@@ -155,15 +155,16 @@ export const open = Effect.fn("GptLiveCall.open")(function* (sdp: string, contex
     openTimeout: "25 seconds",
     highWaterMark: 256 * 1024,
   }).pipe(Effect.provide(sidebandConstructor));
-  const connect = Effect.gen(function* () {
+  const connect = Effect.fn("GptLiveCall.connect")(function* (
+    onSend: (frame: string) => Effect.Effect<void>,
+  ) {
     const reader = yield* socket.reader.pipe(Effect.mapError(connectionFailure));
     const writer = yield* socket.writer;
+    const write = (frame: string) => onSend(frame).pipe(Effect.andThen(writer.write(frame)));
     yield* Effect.addFinalizer(() =>
-      writer
-        .write('{"type":"session.close"}')
-        .pipe(Effect.timeoutOption("2 seconds"), Effect.ignoreCause),
+      write('{"type":"session.close"}').pipe(Effect.timeoutOption("2 seconds"), Effect.ignoreCause),
     );
-    return { reader, writer };
+    return { reader, write };
   });
   return { sdp: answer, connect };
 });

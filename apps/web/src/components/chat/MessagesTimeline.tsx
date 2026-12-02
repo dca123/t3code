@@ -15,12 +15,15 @@ import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import {
   isThreadVoiceTranscript,
+  isThreadVoiceCardRequest,
+  threadVoiceCallRowId,
   threadVoiceHandoff,
   type AssistantCitation,
   type EnvironmentId,
   type MessageId,
   type OrchestrationV2TurnItem,
   type RunAttemptId,
+  type ScopedThreadRef,
   type ServerProviderSkill,
   type RunId,
   ThreadId,
@@ -103,6 +106,7 @@ import {
 import { type ThreadFindMatch } from "./threadFind";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
+import { ThreadVoiceCallRow } from "./ThreadVoiceCallRow";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -1430,7 +1434,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            <TimelineRowContent row={item} threadRef={sharedState.threadRef} />
           </AudioPreviewUnmountContext>
         </div>
       </div>
@@ -1684,7 +1688,13 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
-const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+const TimelineRowContent = memo(function TimelineRowContent({
+  row,
+  threadRef,
+}: {
+  row: TimelineRow;
+  threadRef: ScopedThreadRef | null;
+}) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isSubagentGroup = row.kind === "event" && row.projectedItem.item.type === "subagent";
   const isWorkLogRow =
@@ -1756,7 +1766,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
-      {row.kind === "message" ? <MessageTimelineRow row={row} /> : null}
+      {row.kind === "message" ? <MessageTimelineRow row={row} threadRef={threadRef} /> : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
@@ -1770,9 +1780,20 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
   );
 });
 
-function MessageTimelineRow({ row }: { readonly row: Extract<TimelineRow, { kind: "message" }> }) {
+function MessageTimelineRow({
+  row,
+  threadRef,
+}: {
+  readonly row: Extract<TimelineRow, { kind: "message" }>;
+  readonly threadRef: ScopedThreadRef | null;
+}) {
   const gt = useGT();
   const { message } = row;
+  const callId = threadVoiceCallRowId(message.id);
+  if (callId !== null) return <ThreadVoiceCallRow callId={callId} threadRef={threadRef} />;
+  if (isThreadVoiceCardRequest(message.id)) {
+    return <p className="text-xs text-muted-foreground">{gt("Preparing the voice lesson card")}</p>;
+  }
   const handoff = message.role === "user" ? threadVoiceHandoff(message.id, message.text) : null;
   if (handoff !== null) {
     const label = handoff.failed

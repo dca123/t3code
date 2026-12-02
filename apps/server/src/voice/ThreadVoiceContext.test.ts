@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
-import { threadVoiceContext } from "./ThreadVoiceContext.ts";
+import { threadVoiceContext, threadVoiceOpening } from "./ThreadVoiceContext.ts";
 
 const thread = { id: ThreadId.make("lesson"), title: "Weight and balance" };
 const now = DateTime.makeUnsafe("2026-11-29T00:00:00Z");
@@ -133,4 +133,22 @@ it("bounds the topic excerpts in UTF-8 without repeating the agent's answer", ()
   expect(summary).toContain("重量");
   expect(summary).not.toContain("\uFFFD");
   expect(Buffer.byteLength(summary)).toBeLessThanOrEqual(1_200);
+});
+
+it("opens with the latest question verbatim, without the previous answer or voice lines", () => {
+  const voice = row(4, "agent", "Where would you like to go next?");
+  if (voice.item.type !== "assistant_message") throw new Error("Expected assistant fixture");
+  const question = "At 1,320 pounds, what's the forward limit?";
+  const recent = [
+    row(2, "agent", "The answer to the last one is 95.97 inches. Use the next chart."),
+    row(3, "agent", `Use the next chart. **${question}**`),
+    { ...voice, item: { ...voice.item, messageId: MessageId.make("voice:call:line-1") } },
+  ];
+  expect(threadVoiceOpening({ thread, recent })).toEqual({ speech: `Hi. ${question}`, question });
+  expect(
+    threadVoiceOpening({ thread, recent: [...recent, row(5, "user", "I'm done for today.")] }),
+  ).toEqual({
+    speech: "Hi. Shall we pick up Weight and balance?",
+    question: null,
+  });
 });
