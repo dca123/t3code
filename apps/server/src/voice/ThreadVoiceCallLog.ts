@@ -1,6 +1,6 @@
 import type { ThreadVoiceLogInput } from "@t3tools/contracts";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -135,6 +135,19 @@ type LogRecord =
   | { readonly direction: "local"; readonly event: "created" | "connected" }
   | { readonly direction: "local"; readonly event: "card-sent"; readonly cardId: string };
 
+function encodeLogRecord(at: string, record: LogRecord) {
+  if (record.direction === "local") return JSON.stringify({ at, ...record });
+  const { direction } = record;
+  const frame = redactFrame(record.frame);
+  const entry = JSON.stringify({ at, direction, frame });
+  return Buffer.byteLength(entry) <= maxFrameBytes
+    ? entry
+    : JSON.stringify({ at, direction, frame: { type: frame.type, truncated: true } });
+}
+
+const logLimitReached = (at: string) =>
+  JSON.stringify({ at, direction: "local", event: "log-limit-reached" });
+
 export class ThreadVoiceCallLog extends Context.Service<
   ThreadVoiceCallLog,
   {
@@ -153,26 +166,12 @@ const make = Effect.gen(function* () {
     let full = false;
     const insert = Effect.fn("ThreadVoiceCallLog.insert")(function* (record: LogRecord) {
       if (full) return;
-      const at = new Date(yield* Clock.currentTimeMillis).toISOString();
-      const payload =
-        record.direction === "local"
-          ? record
-          : {
-              direction: record.direction,
-              frame: redactFrame(record.frame),
-            };
-      let entry = JSON.stringify({ at, ...payload });
-      if (Buffer.byteLength(entry) > maxFrameBytes && "frame" in payload) {
-        entry = JSON.stringify({
-          at,
-          direction: payload.direction,
-          frame: { type: payload.frame.type, truncated: true },
-        });
-      }
+      const at = DateTime.formatIso(yield* DateTime.now);
+      let entry = encodeLogRecord(at, record);
       bytes += Buffer.byteLength(entry) + 1;
       if (bytes > maxLogBytes - 128) {
         full = true;
-        entry = JSON.stringify({ at, direction: "local", event: "log-limit-reached" });
+        entry = logLimitReached(at);
       }
       yield* sql`
         INSERT INTO thread_voice_call_frames (thread_id, call_id, ordinal, entry)
