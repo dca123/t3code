@@ -34,7 +34,7 @@ import * as GptLiveCall from "./GptLiveCall.ts";
 import { LessonCards, lessonCardAppend, requestLessonCard } from "./LessonCards.ts";
 import { liveConversation, speakableAppends } from "./LiveConversation.ts";
 import * as ThreadVoiceCallLog from "./ThreadVoiceCallLog.ts";
-import { threadVoiceContext, threadVoiceOpening } from "./ThreadVoiceContext.ts";
+import { threadVoiceContext, openLessonQuestion } from "./ThreadVoiceContext.ts";
 import { delegatedSubtraction } from "./VoiceCalculator.ts";
 
 type CallConnection = {
@@ -122,7 +122,7 @@ const make = Effect.gen(function* () {
         : recent.items;
 
     const context = threadVoiceContext({ thread, opening, recent: recent.items });
-    const opener = threadVoiceOpening({ thread, recent: recent.items });
+    const openQuestion = openLessonQuestion({ thread, recent: recent.items });
     const log = yield* logs.open(input).pipe(Effect.mapError(GptLiveCall.connectionFailure));
     const conversation = liveConversation();
     const pending = yield* Queue.bounded<LiveEvent | Completion | Approval | Exercise>(128);
@@ -274,16 +274,16 @@ const make = Effect.gen(function* () {
         yield* Effect.logDebug("Thread voice appended speech", { chunks: appends.length });
     });
 
-    const startLesson = Effect.fn("ThreadVoiceCalls.startLesson")(function* () {
-      yield* speak(null, conversation.generation(), opener.speech);
-      if (opener.question === null || lessonCards === null) return;
+    // GPT-Live on the subscription route ignores speech appended before the learner speaks.
+    const requestCard = Effect.fn("ThreadVoiceCalls.requestCard")(function* () {
+      if (openQuestion === null || lessonCards === null) return;
       const id = `voice-card-request:${input.callId}`;
       yield* threads
         .sendToThread({
           ...target,
           commandId: CommandId.make(id),
           messageId: MessageId.make(id),
-          text: requestLessonCard(opener.question),
+          text: requestLessonCard(openQuestion),
           attachments: [],
           mode: "queue",
           createdBy: "system",
@@ -406,14 +406,14 @@ const make = Effect.gen(function* () {
         );
     }
     const handleEvents = Effect.gen(function* () {
-      let greeted = false;
+      let cardRequested = false;
       while (true) {
         const event = yield* Queue.take(pending);
         switch (event.type) {
           case "started":
-            if (!greeted) {
-              greeted = true;
-              yield* startLesson();
+            if (!cardRequested) {
+              cardRequested = true;
+              yield* requestCard();
             }
             break;
           case "closed":

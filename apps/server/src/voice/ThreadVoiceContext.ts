@@ -73,33 +73,25 @@ type VoiceContextInput = {
 
 const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
 
-export function threadVoiceOpening({
+export function openLessonQuestion({
   thread,
   recent,
-}: Pick<VoiceContextInput, "thread" | "recent">) {
+}: Pick<VoiceContextInput, "thread" | "recent">): string | null {
   const latest = recent
     .flatMap((row) => visibleMessage(thread.id, row))
     .findLast(({ text }) => text.trim());
-  if (latest?.role === "agent") {
-    const prose = latest.text
-      .trim()
-      .replace(/\*\*([^*]+)\*\*/gu, "$1")
-      .replace(/__([^_]+)__/gu, "$1");
-    const [lastParagraph = ""] = prose.split(/\n\s*\n/gu).slice(-1);
-    const question = Array.from(sentences.segment(lastParagraph)).at(-1)?.segment.trim();
-    if (
-      question?.endsWith("?") &&
-      scrub(question, 460).text === question &&
-      Buffer.byteLength(question) <= 480
-    ) {
-      return { speech: `Hi. ${question}`, question };
-    }
-  }
-  const title = scrub(thread.title, 120);
-  return {
-    speech: `Hi. Shall we pick up ${excerpt(title.text, 120, title.cut) || "this thread"}?`,
-    question: null,
-  };
+  if (latest?.role !== "agent") return null;
+  const prose = latest.text
+    .trim()
+    .replace(/\*\*([^*]+)\*\*/gu, "$1")
+    .replace(/__([^_]+)__/gu, "$1");
+  const [lastParagraph = ""] = prose.split(/\n\s*\n/gu).slice(-1);
+  const question = Array.from(sentences.segment(lastParagraph)).at(-1)?.segment.trim();
+  return question?.endsWith("?") &&
+    scrub(question, 460).text === question &&
+    Buffer.byteLength(question) <= 480
+    ? question
+    : null;
 }
 
 export function threadVoiceContext(input: VoiceContextInput) {
