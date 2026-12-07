@@ -15,6 +15,7 @@ import { AppRoot } from "~/AppRoot";
 import "~/components/ChatView";
 import { DraftId, readComposerDraftPrompt, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { getRouter } from "~/router";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentThreadDetails } from "~/state/threads";
@@ -512,6 +513,64 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
     expect(kept).toEqual([]);
   });
 });
+
+it.each(["typing", "pasting"] as const)(
+  "%s over a selected side-chat reply adds a comment only to the side chat's composer",
+  async (input) => {
+    await page.viewport(1400, 900);
+    const parent = threadWithHistory(`annotation-parent-${input}`, 1);
+    const side = { ...threadWithHistory(`annotation-side-${input}`, 1), sideChatOf: parent.id };
+    using _environment = installFakeEnvironment([parent, side]);
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(
+      createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
+    );
+    await router.load();
+    await using _app = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      router: false,
+    });
+    const mainComposer = page.getByRole("textbox", {
+      name: `Message ${parent.title}`,
+      exact: true,
+    });
+    await expect.element(mainComposer).toBeVisible();
+    await act(() =>
+      useRightPanelStore.getState().openThread(scopeThreadRef(ENVIRONMENT_ID, parent.id), side.id),
+    );
+    const sideComposer = page.getByRole("textbox", { name: `Message ${side.title}`, exact: true });
+    await expect.element(sideComposer).toBeVisible();
+
+    const passage = `Answer 0 for ${side.id}.`;
+    await userEvent.tripleClick(page.getByText(passage, { exact: true }));
+    await expect.element(page.getByRole("toolbar", { name: "Annotate selection" })).toBeVisible();
+
+    const comment = input === "typing" ? "W" : "What does this imply?\nCan we test it?";
+    if (input === "typing") {
+      await userEvent.keyboard(comment);
+    } else {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", comment);
+      (document.activeElement ?? document.body).dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+      );
+    }
+    const commentBox = page.getByRole("textbox", { name: "Comment on selected text" });
+    await expect.element(commentBox).toHaveValue(comment);
+    await expect.element(commentBox).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+
+    await expect
+      .element(sideComposer.getByRole("button", { name: "Edit citation comment" }))
+      .toBeVisible();
+    await expect
+      .element(mainComposer.getByRole("button", { name: "Edit citation comment" }))
+      .not.toBeInTheDocument();
+  },
+);
 
 it("/side sends the draft's attachments and context, and keeps them when it does not start", async () => {
   await page.viewport(1400, 900);
