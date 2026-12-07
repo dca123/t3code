@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  formatBackgroundSubagentModel,
   presentPendingBackgroundWork,
   type PendingBackgroundWorkItem,
 } from "@t3tools/client-runtime/state/thread-execution";
@@ -9,9 +10,10 @@ import {
   subagentThreadTarget,
   type SubagentThreadTarget,
 } from "@t3tools/client-runtime/state/thread-subagents";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,7 +21,9 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { useThreadShell } from "../../state/entities";
 import { useLinkedThreadReach } from "../../state/linkedThread";
+import { serverEnvironment } from "../../state/server";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
@@ -50,12 +54,19 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
     const itemKey = pending?.nativeItemId ?? item.taskId;
     const turnItem = turnItems.findLast((candidate) =>
       pending?.itemId === undefined
-        ? (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey
+        ? candidate.id === itemKey || candidate.nativeItemRef?.nativeId === itemKey
         : candidate.id === pending.itemId,
     );
-    const remoteChild =
-      item.kind === "subagent" && turnItem?.type === "subagent" ? turnItem.remoteChild : undefined;
-    return { item, childThreadId: item.childThreadId ?? null, remoteChild };
+    const subagentItem =
+      item.kind === "subagent" && turnItem?.type === "subagent" ? turnItem : undefined;
+    const agent =
+      item.kind === "subagent"
+        ? detail?.projection.subagents.find(
+            (candidate) => candidate.id === (subagentItem?.subagentId ?? item.taskId),
+          )
+        : undefined;
+    const remoteChild = subagentItem?.remoteChild ?? agent?.remoteChild;
+    return { item, childThreadId: item.childThreadId ?? null, remoteChild, subagentItem, agent };
   });
   const reach = useLinkedThreadReach(target.environmentId, rows);
   const openThread = (child: SubagentThreadTarget, title: string) => {
@@ -91,12 +102,26 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
             item.kind === "subagent"
               ? subagentThreadTarget(row, target.environmentId, reach.ownConnection, reach.isLinked)
               : null;
+          const modelEnvironmentId = row.remoteChild?.environmentId ?? target.environmentId;
+          const modelThreadId = row.childThreadId ?? row.remoteChild?.threadId;
           return (
             <BackgroundWorkRow
               key={item.taskId}
               item={item}
               openTarget={openTarget}
               onOpen={openThread}
+              modelSubtitle={
+                item.kind === "subagent" ? (
+                  <BackgroundSubagentModel
+                    environmentId={modelEnvironmentId}
+                    childRef={
+                      modelThreadId ? scopeThreadRef(modelEnvironmentId, modelThreadId) : null
+                    }
+                    agent={row.agent}
+                    item={row.subagentItem}
+                  />
+                ) : null
+              }
             />
           );
         })
@@ -111,10 +136,28 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   );
 }
 
+function BackgroundSubagentModel(
+  props: Pick<Parameters<typeof formatBackgroundSubagentModel>[0], "agent" | "item"> & {
+    readonly environmentId: EnvironmentId;
+    readonly childRef: ScopedThreadRef | null;
+  },
+) {
+  const child = useThreadShell(props.childRef);
+  const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ?? [];
+  const label = formatBackgroundSubagentModel({
+    agent: props.agent,
+    item: props.item,
+    childSelection: child?.modelSelection,
+    providers,
+  });
+  return label === null ? null : <Text className="text-xs text-foreground-muted">{label}</Text>;
+}
+
 function BackgroundWorkRow(props: {
   readonly item: PendingBackgroundWorkItem;
   readonly openTarget: SubagentThreadTarget | null;
   readonly onOpen: (child: SubagentThreadTarget, title: string) => void;
+  readonly modelSubtitle: ReactNode;
 }) {
   const { item, openTarget } = props;
   const gt = useGT();
@@ -131,6 +174,7 @@ function BackgroundWorkRow(props: {
       />
       <View className="min-w-0 flex-1">
         <Text className="font-t3-medium text-sm text-foreground">{item.label}</Text>
+        {props.modelSubtitle}
         <Text className="text-xs text-foreground-muted">{m(KIND_LABELS[item.kind])}</Text>
       </View>
       {openTarget === null ? null : (

@@ -18,6 +18,7 @@ import {
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderGoal,
   type OrchestrationV2ProviderSession,
+  type OrchestrationV2Subagent,
   type ProviderOptionDescriptor,
   type ServerProvider,
   type ServerProviderModel,
@@ -53,7 +54,7 @@ import {
   type ThreadStructureTurnItem,
 } from "./models.ts";
 import { commandDisplayText } from "../work-log/commandLabel.ts";
-import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
+import { formatSubagentDisplayTitle, resolveSubagentMetadata } from "./subagentDisplay.ts";
 import { mFallback, msg, plural, part, type Msg } from "gt-i18n";
 import { markedTextEnglish } from "../errors/translatable.ts";
 import type { M } from "gt-i18n";
@@ -388,7 +389,7 @@ export function formatSubagentEffort(input: {
 }
 
 /** The raw saved effort, preferring the option the model marks as its reasoning control. */
-export function readSelectedEffortValue(
+function readSelectedEffortValue(
   selection: ModelSelection | undefined,
   descriptors: ReadonlyArray<ProviderOptionDescriptor> = [],
 ): string | null {
@@ -403,6 +404,59 @@ export function readSelectedEffortValue(
       .map((id) => getModelSelectionStringOptionValue(selection, id))
       .find((value) => value && value !== DEFAULT_VARIANT_CHOICE_ID) ?? null
   );
+}
+
+export function resolveSubagentModelTraits(input: {
+  readonly modelSlug: string | null;
+  readonly selection: ModelSelection | undefined;
+  readonly provider: ServerProvider | undefined;
+  readonly providerInstanceId: ProviderInstanceId;
+}) {
+  const { modelSlug, selection, provider, providerInstanceId } = input;
+  const providerModel = provider?.models.find((candidate) => candidate.slug === modelSlug);
+  const selectionSlug = provider
+    ? (resolveSelectableModel(provider.driver, selection?.model, provider.models) ??
+      selection?.model.trim())
+    : selection?.model.trim();
+  const matchingSelection =
+    selectionSlug === modelSlug && selection?.instanceId === providerInstanceId
+      ? selection
+      : undefined;
+  const descriptors = providerModel?.capabilities?.optionDescriptors;
+  return {
+    descriptors,
+    matchingSelection,
+    effort: readSelectedEffortValue(matchingSelection, descriptors),
+  };
+}
+
+export function formatBackgroundSubagentModel(input: {
+  readonly agent: OrchestrationV2Subagent | undefined;
+  readonly item: Extract<ThreadStructureTurnItem, { readonly type: "subagent" }> | undefined;
+  readonly childSelection: ModelSelection | undefined;
+  readonly providers: ReadonlyArray<ServerProvider>;
+}): string | null {
+  const { agent, item, providers } = input;
+  const childSelection =
+    (agent?.origin ?? item?.origin) === "app_owned" ? input.childSelection : undefined;
+  const selection = childSelection ?? agent?.modelSelection;
+  const providerInstanceId =
+    childSelection?.instanceId ?? agent?.providerInstanceId ?? item?.providerInstanceId;
+  if (providerInstanceId === undefined) return null;
+  const provider = providers.find((candidate) => candidate.instanceId === providerInstanceId);
+  const { modelLabel, modelSlug } = resolveSubagentMetadata({
+    model: childSelection?.model ?? agent?.model ?? null,
+    modelSelection: selection,
+    provider,
+  });
+  if (!modelSlug) return null;
+  const { effort } = resolveSubagentModelTraits({
+    modelSlug,
+    selection,
+    provider,
+    providerInstanceId,
+  });
+  return effort ? `${modelLabel} · ${effort}` : modelLabel;
 }
 
 const SUBAGENT_STATUS_LABELS: Record<OrchestrationV2ExecutionNode["status"], string> = {

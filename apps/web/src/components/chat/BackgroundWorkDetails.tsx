@@ -2,21 +2,26 @@ import {
   type EnvironmentId,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2RemoteTaskChild,
+  type OrchestrationV2Subagent,
   type ScopedThreadRef,
   type ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import { formatBackgroundSubagentModel } from "@t3tools/client-runtime/state/thread-execution";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
 
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { useQuietThreadProjection, useThreadShell } from "../../state/entities";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
+import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { Button, InlineButton } from "../ui/button";
 import {
   Dialog,
@@ -28,6 +33,27 @@ import {
 } from "../ui/dialog";
 import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
 import { ShellCommandBlock } from "./ShellCommandBlock";
+
+type SubagentItem = Extract<ThreadStructure["turnItems"][number], { type: "subagent" }>;
+
+function BackgroundSubagentModel(props: {
+  readonly environmentId: EnvironmentId;
+  readonly childRef: ScopedThreadRef | null;
+  readonly item: SubagentItem | undefined;
+  readonly agent: OrchestrationV2Subagent | undefined;
+}) {
+  const child = useThreadShell(props.childRef);
+  const providers =
+    useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ??
+    EMPTY_SERVER_PROVIDERS;
+  const label = formatBackgroundSubagentModel({
+    agent: props.agent,
+    item: props.item,
+    childSelection: child?.modelSelection,
+    providers,
+  });
+  return label === null ? null : <p className="text-xs text-muted-foreground">{label}</p>;
+}
 
 function RemoteSubagentOpenButton(props: {
   readonly parentRef: ScopedThreadRef;
@@ -82,10 +108,14 @@ export function BackgroundWorkDetails(props: {
   const [open, setOpen] = useState(false);
   const streamsOutput = useCommandOutputStreaming(props.environmentId);
   const parentRef = scopeThreadRef(props.environmentId, props.threadId);
+  const parent = useQuietThreadProjection(
+    props.tasks.some((task) => task.kind === "subagent") ? parentRef : null,
+  );
   const sections = props.tasks.map((task) => {
+    const itemKey = task.nativeItemId ?? task.taskId;
     const item = props.turnItems.findLast((candidate) =>
       task.itemId === undefined
-        ? (candidate.nativeItemRef?.nativeId || candidate.id) === (task.nativeItemId ?? task.taskId)
+        ? candidate.id === itemKey || candidate.nativeItemRef?.nativeId === itemKey
         : candidate.id === task.itemId,
     );
     const command = task.command ?? (item?.type === "command_execution" ? item.input : undefined);
@@ -99,13 +129,23 @@ export function BackgroundWorkDetails(props: {
     const itemId = task.itemId ?? (item?.type === "command_execution" ? item.id : undefined);
     const outputItemId = itemId && streamsOutput && item?.status === "running" ? itemId : undefined;
     const childThreadId = task.kind === "subagent" ? task.childThreadId : undefined;
-    const remoteChild =
-      task.kind === "subagent" && item?.type === "subagent" ? item.remoteChild : undefined;
+    const subagentItem = task.kind === "subagent" && item?.type === "subagent" ? item : undefined;
+    const agent =
+      task.kind === "subagent"
+        ? parent?.projection.subagents.find(
+            (candidate) => candidate.id === (subagentItem?.subagentId ?? task.taskId),
+          )
+        : undefined;
+    const remoteChild = subagentItem?.remoteChild ?? agent?.remoteChild;
+    const modelEnvironmentId = remoteChild?.environmentId ?? props.environmentId;
+    const modelThreadId = childThreadId ?? remoteChild?.threadId;
+    const childRef = modelThreadId ? scopeThreadRef(modelEnvironmentId, modelThreadId) : null;
     const addsToLine =
       (describedApart && description !== props.lineLabel) ||
       (!!command && command.trim() !== props.lineLabel) ||
       !!childThreadId ||
-      !!remoteChild;
+      !!remoteChild ||
+      !!(agent?.model?.trim() || agent?.modelSelection?.model.trim());
     return {
       task,
       item,
@@ -114,6 +154,10 @@ export function BackgroundWorkDetails(props: {
       outputItemId,
       childThreadId,
       remoteChild,
+      subagentItem,
+      agent,
+      modelEnvironmentId,
+      childRef,
       addsToLine,
     };
   });
@@ -160,10 +204,32 @@ export function BackgroundWorkDetails(props: {
         <DialogPanel>
           <div className="space-y-5">
             {sections.map(
-              ({ task, item, command, title, outputItemId, childThreadId, remoteChild }) => (
+              ({
+                task,
+                item,
+                command,
+                title,
+                outputItemId,
+                childThreadId,
+                remoteChild,
+                subagentItem,
+                agent,
+                modelEnvironmentId,
+                childRef,
+              }) => (
                 <section key={task.taskId} className="space-y-2 text-sm">
                   <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="font-medium">{title}</h3>
+                    <div className="min-w-0">
+                      <h3 className="font-medium">{title}</h3>
+                      {task.kind === "subagent" ? (
+                        <BackgroundSubagentModel
+                          environmentId={modelEnvironmentId}
+                          childRef={childRef}
+                          item={subagentItem}
+                          agent={agent}
+                        />
+                      ) : null}
+                    </div>
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {backgroundWorkHoldsCompletion([task])
                         ? gt({ context: "status of background work" })`Waiting`
