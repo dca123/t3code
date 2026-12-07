@@ -600,6 +600,10 @@
       "types": "./src/markdownFrontmatter.ts",
       "import": "./src/markdownFrontmatter.ts"
     },
+    "./markdownFileComments": {
+      "types": "./src/markdownFileComments.ts",
+      "import": "./src/markdownFileComments.ts"
+    },
     "./markdownTaskList": {
       "types": "./src/markdownTaskList.ts",
       "import": "./src/markdownTaskList.ts"

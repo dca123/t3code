@@ -74,8 +74,9 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 ## Quote an assistant response
 
-On web and desktop, select text within one assistant response or expanded proposed plan and choose
-**Comment**, or start typing to open a comment. The thumbs-up and question buttons
+On web and desktop, select text within one assistant response, expanded proposed plan, or HTML
+render and choose **Comment**. You can also start typing or paste plain text (including
+dictation that pastes its transcript) to open a comment with that text. The thumbs-up and question buttons
 add "Looks good" and "Can you explain this?" with one click. Use `$` in a comment
 to choose a skill from the current provider.
 
@@ -88,6 +89,17 @@ Click a quote chip to jump to the source or use its pencil to edit the comment.
 - **Mobile**: Long-press an assistant response or proposed plan, select text, and tap **Cite**. Tap a quote chip to edit its comment, remove it, or jump to the source.
 
 Quoted text and comments count toward the message length limit and are preserved across copy/paste and [stashed prompts](#prompt-stash).
+
+## Comment on a Markdown file
+
+Open a workspace Markdown file from a thread and switch to the rendered preview. Select a
+passage and choose **Comment**, type, or paste your comment. On mobile, long-press the passage,
+adjust the selection, and tap **Comment** in the selection menu.
+
+Save each comment to add a chip to that thread's message box. You can comment on more passages
+before sending. Click or tap a highlight to edit or delete its comment. Selecting and commenting
+on the same passage updates the existing chip. When you send, the agent gets the file path,
+source lines, quoted passage, and comment together. Sending or removing a chip clears its highlight.
 
 ## Recall a sent prompt
 

@@ -3,6 +3,7 @@ import { DEFAULT_TOKENIZE_MAX_LENGTH } from "@pierre/diffs";
 import type { FileOptions } from "@pierre/diffs/react";
 import { useGT } from "gt-react";
 import { lazy, Suspense, useImperativeHandle, type RefObject } from "react";
+import type { ComposerThreadTarget } from "~/composerDraftStore";
 
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
@@ -26,6 +27,7 @@ export default function LargeFilePreview(props: {
   readonly delimiter: "," | "\t" | null;
   /** Renders the file as Markdown resolving links against this workspace; null shows source. */
   readonly markdownCwd: string | null;
+  readonly commentDraftTarget: ComposerThreadTarget | undefined;
   readonly threadRef: ScopedThreadRef;
   readonly workspaceMutationId: string | null;
   readonly copyContents: RefObject<(() => Promise<string>) | null>;
@@ -87,6 +89,7 @@ function MarkdownText(
       relativePath={props.name}
       threadRef={props.threadRef}
       workspaceMutationId={props.workspaceMutationId}
+      commentDraftTarget={props.commentDraftTarget}
     />
   );
 }

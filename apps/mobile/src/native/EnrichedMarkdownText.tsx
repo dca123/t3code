@@ -467,8 +467,17 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           flavor="github"
           selectable
           contextMenuItems={
-            props.onCiteText || props.onReadFromSelection
+            props.onCiteText || props.onReadFromSelection || props.onCommentSelection
               ? [
+                  ...(props.onCommentSelection
+                    ? [
+                        {
+                          text: gt({ context: "verb, submit button" })`Comment`,
+                          icon: "bubble",
+                          onPress: props.onCommentSelection,
+                        },
+                      ]
+                    : []),
                   ...(props.onCiteText
                     ? [
                         {

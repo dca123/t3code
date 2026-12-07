@@ -97,6 +97,10 @@ function readAssistantText(root: HTMLElement) {
   return { text: parts.join(""), chunks };
 }
 
+export function renderedSelectionText(root: HTMLElement): string {
+  return readAssistantText(root).text;
+}
+
 function excludedAncestor(node: Node): Element | null {
   const element = node.nodeType === 1 ? (node as Element) : node.parentElement;
   return element?.closest(EXCLUDED_SELECTOR) ?? null;
@@ -181,6 +185,13 @@ export function captureAssistantTextSelection(
   else range.setEnd(last, last === range.endContainer ? range.endOffset : last.length);
   if (!isUsableRange(source, range)) return null;
 
+  const captured = renderedSelectionOffsets(source, range);
+  if (!captured) return null;
+  const selector = createAssistantTextSelector(captured.text, captured.start, captured.end);
+  return selector === null ? null : { source, selector, range };
+}
+
+function renderedSelectionOffsets(source: HTMLElement, range: Range) {
   const stream = readAssistantText(source);
   let rawStart: number | null = null;
   let rawEnd = 0;
@@ -192,9 +203,21 @@ export function captureAssistantTextSelection(
     rawStart ??= chunk.start + start;
     rawEnd = chunk.start + end;
   }
-  if (rawStart === null) return null;
-  const selector = createAssistantTextSelector(stream.text, rawStart, rawEnd);
-  return selector === null ? null : { source, selector, range };
+  return rawStart === null ? null : { text: stream.text, start: rawStart, end: rawEnd };
+}
+
+export function captureRenderedSelection(root: HTMLElement, selection: Selection | null) {
+  if (!selection || selection.rangeCount !== 1 || !selection.anchorNode) return null;
+  if (!root.contains(selection.anchorNode)) return null;
+  const range = selection.getRangeAt(0).cloneRange();
+  const first = selectedTextBoundary(range, range.commonAncestorContainer, false);
+  const last = selectedTextBoundary(range, range.commonAncestorContainer, true);
+  if (!first || !last || !root.contains(first) || !root.contains(last)) return null;
+  range.setStart(first, first === range.startContainer ? range.startOffset : 0);
+  range.setEnd(last, last === range.endContainer ? range.endOffset : last.length);
+  if (!isUsableRange(root, range)) return null;
+  const captured = renderedSelectionOffsets(root, range);
+  return captured && { ...captured, range };
 }
 
 /** How much of a response a reply carries: enough to recognise it, not to resend it. */
@@ -241,8 +264,16 @@ export function resolveAssistantCitationRange(
 
   const start = rawTextOffset(stream.text, match.start);
   const end = rawTextOffset(stream.text, match.end);
-  const first = stream.chunks.find((chunk) => chunk.end > start);
-  const last = stream.chunks.findLast((chunk) => chunk.start < end);
+  return rangeForOffsets(root, stream.chunks, start, end);
+}
+
+export function resolveRenderedSelection(root: HTMLElement, start: number, end: number) {
+  return rangeForOffsets(root, readAssistantText(root).chunks, start, end);
+}
+
+function rangeForOffsets(root: HTMLElement, chunks: TextChunk[], start: number, end: number) {
+  const first = chunks.find((chunk) => chunk.end > start);
+  const last = chunks.findLast((chunk) => chunk.start < end);
   if (first === undefined || last === undefined) return null;
 
   const range = root.ownerDocument.createRange();

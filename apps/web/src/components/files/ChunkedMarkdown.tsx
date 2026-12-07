@@ -1,11 +1,14 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
-import { useRef, type MouseEvent as ReactMouseEvent } from "react";
+import { useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import { normalizeMarkdownFragmentId } from "~/components/chat/markdownFragments";
 import { Spinner } from "~/components/ui/spinner";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
+import { MarkdownFileComments } from "./MarkdownFileComments";
+import type { ComposerThreadTarget } from "~/composerDraftStore";
+import type { MarkdownFileCommentSource } from "@t3tools/shared/markdownFileComments";
 import { selectRenderedContentOnSelectAll } from "./fileSurfaceChrome";
 import { createPositionMemory, previewPositionKey } from "./previewPosition";
 import {
@@ -68,16 +71,24 @@ export function ChunkedMarkdown(props: {
   readonly relativePath: string;
   readonly threadRef: ScopedThreadRef;
   readonly workspaceMutationId: string | null;
+  readonly commentDraftTarget?: ComposerThreadTarget | undefined;
   readonly onTaskListChange?:
     | ((input: { readonly markerOffset: number; readonly checked: boolean }) => void)
     | undefined;
 }) {
   const { chunks, onTaskListChange } = props;
   const items: ChunkItem[] = [];
+  const commentChunks: MarkdownFileCommentSource[] = [];
   let start = 0;
   let lines = 0;
   for (const [index, chunk] of chunks.entries()) {
     items.push({ kind: "chunk", index, start, chunk });
+    commentChunks.push({
+      cwd: props.cwd,
+      path: props.relativePath,
+      markdown: chunk.text,
+      firstLine: lines + 1,
+    });
     lines += chunk.lines;
     start += chunk.text.length + 1;
   }
@@ -87,6 +98,7 @@ export function ChunkedMarkdown(props: {
     items.push({ kind: "footnotes", index: items.length, section: footnotesSection });
   }
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const listRef = useRef<LegendListRef | null>(null);
   const positionKey = previewPositionKey(
     props.threadRef.environmentId,
@@ -170,7 +182,10 @@ export function ChunkedMarkdown(props: {
 
   return (
     <div
-      ref={containerRef}
+      ref={(node) => {
+        containerRef.current = node;
+        setViewport(node);
+      }}
       // Clicking the text focuses the preview, so Select All stays inside it.
       tabIndex={-1}
       className="flex min-h-0 flex-1 flex-col outline-none"
@@ -251,7 +266,7 @@ export function ChunkedMarkdown(props: {
           }
           if (item.chunk.text.length > LARGE_MARKDOWN_CHUNK_MAX_CHARS) {
             return (
-              <div className="pb-5">
+              <div className="pb-5" data-markdown-comment-chunk={item.index}>
                 {/* One block this long (a huge fence or HTML block) is too slow to parse. */}
                 <pre className="mx-auto max-w-4xl overflow-x-auto px-6 font-mono text-xs whitespace-pre">
                   {item.chunk.text}
@@ -272,7 +287,7 @@ export function ChunkedMarkdown(props: {
                 ? CHUNK_FOOTNOTES_OMIT
                 : undefined;
           return (
-            <div className="pb-5">
+            <div className="pb-5" data-markdown-comment-chunk={item.index}>
               <FileMarkdownPreview
                 text={prepared.text}
                 cwd={props.cwd}
@@ -290,6 +305,14 @@ export function ChunkedMarkdown(props: {
                     }))
                 }
               />
+              {props.commentDraftTarget !== undefined ? (
+                <MarkdownFileComments
+                  key={positionKey}
+                  viewport={viewport}
+                  chunks={commentChunks}
+                  draftTarget={props.commentDraftTarget}
+                />
+              ) : null}
             </div>
           );
         }}

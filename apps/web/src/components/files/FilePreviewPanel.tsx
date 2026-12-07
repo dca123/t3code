@@ -16,7 +16,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { filePreviewDelimiter } from "@t3tools/shared/delimitedPreview";
-import { AuthFilesystemWriteScope } from "@t3tools/contracts";
+import { AuthFilesystemWriteScope, AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import {
   isWorkspaceAudioPreviewPath,
   isWorkspaceImagePreviewPath,
@@ -1253,6 +1253,7 @@ function RenderedMarkdownSurface({
   threadRef,
   workspaceMutationId,
   readOnly,
+  commentDraftTarget,
   onPendingChange,
 }: Omit<
   EditableFileSurfaceProps,
@@ -1267,6 +1268,7 @@ function RenderedMarkdownSurface({
   threadRef: ScopedThreadRef;
   readOnly: boolean;
   workspaceMutationId: string | null;
+  commentDraftTarget: EditableFileSurfaceProps["composerDraftTarget"] | undefined;
 }) {
   const saveTarget = { environmentId, cwd, relativePath };
   useFileSaveSession(saveTarget, onPendingChange);
@@ -1290,6 +1292,7 @@ function RenderedMarkdownSurface({
       threadRef={threadRef}
       workspaceMutationId={workspaceMutationId}
       onTaskListChange={onTaskListChange}
+      commentDraftTarget={commentDraftTarget}
     />
   );
 }
@@ -1401,6 +1404,7 @@ function FilePreviewPanelContent({
   const fileAccess = useFilesystemReadAccess(environmentId, m);
   const { canReadFiles } = fileAccess;
   const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
+  const canComment = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const file = useProjectFileQuery(
     environmentId,
     cwd,
@@ -1948,6 +1952,7 @@ function FilePreviewPanelContent({
               name={relativePath}
               delimiter={renderTable ? tableDelimiter : null}
               markdownCwd={renderMarkdown ? cwd : null}
+              commentDraftTarget={canComment ? composerDraftTarget : undefined}
               copyContents={copyLargeText}
               preview={file.data?.contents ?? ""}
               sizeBytes={file.data?.byteLength ?? 0}
@@ -2025,6 +2030,7 @@ function FilePreviewPanelContent({
                 relativePath={relativePath}
                 threadRef={threadRef}
                 contents={file.data.contents}
+                commentDraftTarget={canComment ? composerDraftTarget : undefined}
                 // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
                 workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
                 readOnly={
@@ -2225,6 +2231,7 @@ export function WorkspaceLargeTextPreview(props: {
   delimiter: "," | "\t" | null;
   /** Renders the file as Markdown resolving links against this workspace; null shows source. */
   markdownCwd: string | null;
+  commentDraftTarget: EditableFileSurfaceProps["composerDraftTarget"] | undefined;
   copyContents: RefObject<(() => Promise<string>) | null>;
   /** The first megabyte already read, shown until the whole file arrives. */
   preview: string;
@@ -2288,6 +2295,7 @@ export function WorkspaceLargeTextPreview(props: {
       sizeBytes={props.sizeBytes}
       delimiter={props.delimiter}
       markdownCwd={props.markdownCwd}
+      commentDraftTarget={props.commentDraftTarget}
       threadRef={props.threadRef}
       isLocalFile={isLocalFile}
       workspaceMutationId={assetRevision}

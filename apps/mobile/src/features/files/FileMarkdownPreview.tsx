@@ -1,5 +1,11 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type EnvironmentId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import type { MarkdownFileComment } from "@t3tools/shared/markdownFileComments";
 import { resolveMobileMarkdownMediaSource } from "../../lib/markdownMediaSource";
 import { getBrowseDirectoryPath } from "@t3tools/client-runtime/state/projects";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
@@ -46,6 +52,13 @@ import {
   resolveWorkspaceFilePath,
 } from "./filePath";
 import { SourceFileSurface } from "./SourceFileSurface";
+import { useComposerDraft } from "../../state/use-composer-drafts";
+import { useEnvironmentScope } from "../../state/session";
+import {
+  CommentableFileMarkdown,
+  fileComments,
+  MarkdownFileCommentEditor,
+} from "./MarkdownFileComments";
 
 interface MarkdownPreviewStyles {
   readonly nativeTextStyle: NativeMarkdownTextStyle;
@@ -103,6 +116,14 @@ export function FileMarkdownPreview(props: {
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [expandedFile, setExpandedFile] = useState<FilePreviewSource | null>(null);
   const [expandedVideo, setExpandedVideo] = useState<VideoPreviewSource | null>(null);
+  const [commentChoices, setCommentChoices] = useState<readonly MarkdownFileComment[]>([]);
+  const canComment = useEnvironmentScope(props.environmentId, AuthOrchestrationOperateScope);
+  const draftKey =
+    canComment && !props.captured && props.threadId !== null
+      ? scopedThreadKey(props.environmentId, props.threadId)
+      : null;
+  const draft = useComposerDraft(draftKey);
+  const comments = fileComments(draft.context?.records ?? []);
   const handlePullToRefresh = async () => {
     if (!props.onRefresh) {
       return;
@@ -240,28 +261,24 @@ export function FileMarkdownPreview(props: {
   const refreshControl = props.onRefresh ? (
     <RefreshControl refreshing={isPullRefreshing} onRefresh={() => void handlePullToRefresh()} />
   ) : undefined;
-  const renderMarkdown = (markdown: string) => (
-    <SelectableMarkdownText
-      markdown={markdown}
-      fileEmbedLabel={(href) =>
-        markdownFileEmbedLabel(
-          href,
-          {
-            environmentId: props.environmentId,
-            threadId: props.threadId ?? undefined,
-            workspaceRoot: markdownDirectory,
-            captured: props.captured,
-          },
-          false,
-        )
-      }
-      onLinkPress={onLinkPress}
-      renderImage={renderImage}
-      resolveImageSource={resolveImageSource}
-      onImagePress={onImagePress}
-      textStyle={styles.nativeTextStyle}
-    />
-  );
+  const rendererProps = {
+    fileEmbedLabel: (href: string) =>
+      markdownFileEmbedLabel(
+        href,
+        {
+          environmentId: props.environmentId,
+          threadId: props.threadId ?? undefined,
+          workspaceRoot: markdownDirectory,
+          captured: props.captured,
+        },
+        false,
+      ),
+    onLinkPress,
+    renderImage,
+    resolveImageSource,
+    onImagePress,
+    textStyle: styles.nativeTextStyle,
+  };
   const modals = (
     <>
       <FilePreviewModal source={expandedFile} onRequestClose={() => setExpandedFile(null)} />
@@ -281,13 +298,19 @@ export function FileMarkdownPreview(props: {
       />
     );
   }
+  let firstLine = 1;
+  const pieces = [];
+  for (const chunk of chunks) {
+    pieces.push({ ...chunk, firstLine });
+    firstLine += chunk.lines;
+  }
   return (
     <View className="flex-1 bg-sheet">
       <LegendList
         renderScrollComponent={NativeScrollView}
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={refreshControl}
-        data={chunks}
+        data={pieces}
         keyExtractor={(_chunk, index) => String(index)}
         estimatedItemSize={
           (styles.nativeTextStyle.lineHeight *
@@ -299,11 +322,38 @@ export function FileMarkdownPreview(props: {
         ItemSeparatorComponent={ChunkSeparator}
         renderItem={({ item }) => (
           <View className="mx-auto w-full max-w-[760px]">
-            {renderMarkdown(withMarkdownDefinitions(item.text, definitions))}
+            {draftKey === null ? (
+              <SelectableMarkdownText
+                {...rendererProps}
+                markdown={withMarkdownDefinitions(item.text, definitions)}
+              />
+            ) : (
+              <CommentableFileMarkdown
+                {...rendererProps}
+                markdown={withMarkdownDefinitions(item.text, definitions)}
+                source={{
+                  cwd: props.cwd,
+                  path: props.relativePath,
+                  markdown: item.text,
+                  firstLine: item.firstLine,
+                }}
+                records={comments}
+                onEdit={setCommentChoices}
+              />
+            )}
           </View>
         )}
       />
       {modals}
+      {draftKey !== null && commentChoices.length > 0 ? (
+        <MarkdownFileCommentEditor
+          key={draftKey}
+          choices={commentChoices}
+          records={comments}
+          draftKey={draftKey}
+          onClose={() => setCommentChoices([])}
+        />
+      ) : null}
     </View>
   );
 }

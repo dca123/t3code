@@ -285,6 +285,7 @@ describe("large text preview recovery", () => {
     const preview = (mutation: string, key = 0) => (
       <div style={{ display: "flex", flexDirection: "column", height: 400, width: 600 }}>
         <WorkspaceLargeTextPreview
+          commentDraftTarget={undefined}
           key={key}
           environmentId={EnvironmentId.make("test")}
           threadRef={{ environmentId: EnvironmentId.make("test"), threadId: ThreadId.make("test") }}
