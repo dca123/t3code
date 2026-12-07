@@ -6,6 +6,7 @@ import {
   ProviderInstanceId,
   ThreadId,
   TurnItemId,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
 import { EMPTY_TERMINAL_OUTPUT } from "@t3tools/shared/terminalOutput";
@@ -37,30 +38,60 @@ vi.mock(import("../../state/orchestration"), async (importOriginal) => {
 });
 
 import { render } from "../../../test/render";
+import { makeThreadFixture } from "../../test-fixtures";
 import { backgroundWorkNowItem } from "./ThreadActivityBanners";
 import { ThreadNow } from "./ThreadNow";
 
-it("offers to open a subagent running in a linked environment", async () => {
-  const remoteItemId = TurnItemId.make("subagent-item-1");
-  await using screen = await render(
+const environmentId = EnvironmentId.make("mac");
+const parentThreadId = ThreadId.make("parent");
+const childThreadId = ThreadId.make("child");
+
+vi.mock(import("../../state/entities"), async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useThreadShell: (ref) =>
+      ref?.environmentId === environmentId && ref.threadId === childThreadId
+        ? makeThreadFixture({
+            environmentId,
+            id: childThreadId,
+            modelSelection: {
+              instanceId: ProviderInstanceId.make("claudeAgent"),
+              model: "claude-opus-5-5",
+              options: [{ id: "effort", value: "high" }],
+            },
+          })
+        : null,
+  };
+});
+
+function backgroundSubagent(
+  child: Pick<
+    Extract<OrchestrationV2TurnItem, { type: "subagent" }>,
+    "childThreadId" | "remoteChild"
+  >,
+) {
+  const itemId = TurnItemId.make("subagent-item-1");
+  return (
     <ThreadNow
       attention={null}
       goal={null}
       work={backgroundWorkNowItem({
-        environmentId: EnvironmentId.make("mac"),
-        threadId: ThreadId.make("parent"),
+        environmentId,
+        threadId: parentThreadId,
         tasks: [
           {
-            taskId: "remote-task",
-            itemId: remoteItemId,
+            taskId: "subagent-1",
+            itemId,
             kind: "subagent",
             description: "Implement Anzen",
+            ...(child.childThreadId === null ? {} : { childThreadId: child.childThreadId }),
           },
         ],
         turnItems: [
           {
-            id: remoteItemId,
-            threadId: ThreadId.make("parent"),
+            id: itemId,
+            threadId: parentThreadId,
             runId: null,
             nodeId: null,
             providerThreadId: null,
@@ -78,12 +109,7 @@ it("offers to open a subagent running in a linked environment", async () => {
             origin: "app_owned",
             driver: ProviderDriverKind.make("remote"),
             providerInstanceId: ProviderInstanceId.make("remote"),
-            childThreadId: null,
-            remoteChild: {
-              environmentId: EnvironmentId.make("boat"),
-              threadId: ThreadId.make("remote-child"),
-              label: "Boat",
-            },
+            ...child,
             prompt: "",
             result: null,
           },
@@ -93,12 +119,33 @@ it("offers to open a subagent running in a linked environment", async () => {
         onStop: async () => undefined,
         onOpenThread: () => undefined,
       })}
-    />,
+    />
   );
+}
+
+it("shows the delegated subagent's model and effort in Background work", async () => {
+  await using screen = await render(backgroundSubagent({ childThreadId }));
   await screen.getByRole("button", { name: "Details", exact: true }).click();
   await expect
-    .element(page.getByRole("dialog").getByRole("button", { name: "Open subagent" }))
+    .element(page.getByRole("dialog").getByText("Claude Opus 5.5 · high", { exact: true }))
     .toBeVisible();
+});
+
+it("offers to open a linked subagent without showing an unknown model", async () => {
+  await using screen = await render(
+    backgroundSubagent({
+      childThreadId: null,
+      remoteChild: {
+        environmentId: EnvironmentId.make("boat"),
+        threadId: ThreadId.make("remote-child"),
+        label: "Boat",
+      },
+    }),
+  );
+  await screen.getByRole("button", { name: "Details", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByRole("button", { name: "Open subagent" })).toBeVisible();
+  await expect.element(dialog.getByRole("paragraph")).not.toBeInTheDocument();
 });
 
 it("offers Details for a task the line already shows only when the line is cut off", async () => {
