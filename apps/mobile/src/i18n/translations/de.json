@@ -2869,6 +2869,7 @@
     ["reason"],
     " Stelle die Aufgabe auf einen Timer um oder schalte sie aus, um sie zu speichern."
   ],
+  "74aba2b0ed6e3c8b": "Run only once",
   "91f00ce131649230": "Anfragen überspringen, die älter sind als (Minuten)",
   "731eb6db78ec1eeb": "Jede Anfrage ausführen",
   "80d426b3ede86087": "Schlüssel für doppelte Anfragen",
@@ -3497,6 +3498,7 @@
   "dacb40d170b2af7d": "Jeden Tag",
   "d1a4bc08377537c4": "Werktags",
   "3ee11581d8862b41": "Tage wählen",
+  "38e9c1b2e8cc0518": "On webhook, once",
   "4ca0309557e3e88e": ["Einmal, ", ["date"], " um ", ["time"]],
   "d233ff3336e524e0": [["days"], " um ", ["time"]],
   "40a6e4f62efd2581": [["days"], " um ", ["time"], " ", ["zone"]],

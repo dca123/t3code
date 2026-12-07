@@ -2869,6 +2869,7 @@
     ["reason"],
     " Byt uppgiften till en timer, eller stäng av den, för att spara den."
   ],
+  "74aba2b0ed6e3c8b": "Run only once",
   "91f00ce131649230": "Hoppa över begäranden äldre än (minuter)",
   "731eb6db78ec1eeb": "Kör varje begäran",
   "80d426b3ede86087": "Nyckel för dubblettbegäran",
@@ -3484,6 +3485,7 @@
   "dacb40d170b2af7d": "Varje dag",
   "d1a4bc08377537c4": "Vardagar",
   "3ee11581d8862b41": "Välj dagar",
+  "38e9c1b2e8cc0518": "On webhook, once",
   "4ca0309557e3e88e": ["En gång, ", ["date"], " kl. ", ["time"]],
   "d233ff3336e524e0": [["days"], " kl. ", ["time"]],
   "40a6e4f62efd2581": [["days"], " kl. ", ["time"], " ", ["zone"]],

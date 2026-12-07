@@ -2899,6 +2899,7 @@
     ["reason"],
     " Cambia la tarea a un temporizador, o desactívala, para guardarla."
   ],
+  "74aba2b0ed6e3c8b": "Run only once",
   "91f00ce131649230": "Omitir solicitudes con más de (minutos)",
   "731eb6db78ec1eeb": "Ejecutar todas las solicitudes",
   "80d426b3ede86087": "Clave de solicitud duplicada",
@@ -3522,6 +3523,7 @@
   "dacb40d170b2af7d": "Todos los días",
   "d1a4bc08377537c4": "Entre semana",
   "3ee11581d8862b41": "Elegir días",
+  "38e9c1b2e8cc0518": "On webhook, once",
   "4ca0309557e3e88e": ["Una vez, el ", ["date"], " a las ", ["time"]],
   "d233ff3336e524e0": [["days"], " a las ", ["time"]],
   "40a6e4f62efd2581": [["days"], " a las ", ["time"], " ", ["zone"]],

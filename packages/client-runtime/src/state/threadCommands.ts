@@ -18,6 +18,7 @@ import {
   shellCommandHistoryInvalidated,
 } from "./shell.ts";
 import { createThreadTriageOutbox } from "./threadTriageOutbox.ts";
+import { createCommandPermissions } from "./commandPermissions.ts";
 import * as DateTime from "effect/DateTime";
 
 import {
@@ -477,15 +478,22 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
-    forkFromRun: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:fork-from-run",
-      execute: forkThreadFromRun,
-      scheduler,
-      concurrency: {
-        mode: "serial",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId]),
-      },
-    }),
+    forkFromRun: {
+      ...createEnvironmentCommand(runtime, {
+        label: "environment-data:commands:thread:fork-from-run",
+        execute: forkThreadFromRun,
+        scheduler,
+        concurrency: {
+          mode: "serial",
+          key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId]),
+        },
+      }),
+      permissionAtom: (environmentId: EnvironmentId) =>
+        createCommandPermissions(
+          runtime,
+          ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+        ).permissionAtom(environmentId, { type: "thread.fork" }),
+    },
     forkSideChat: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:fork-side-chat",
       execute: forkSideChat,

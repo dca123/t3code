@@ -118,11 +118,11 @@ function weekdayLabel(index: number, locale: string): string {
   );
 }
 
-const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
+const THREAD_MODE_LABELS = {
   new_thread: msg`New thread each run`,
   continue: msg`One thread, same conversation`,
   fresh_session: msg`One thread, fresh session`,
-};
+} satisfies Record<ScheduledTaskThreadMode, Parameters<MessageResolver>[0]>;
 
 function describeSchedule(
   task: ScheduledTask,

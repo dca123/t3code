@@ -2916,6 +2916,7 @@
     ["reason"],
     " Passez la tâche sur un minuteur, ou désactivez-la, pour l’enregistrer."
   ],
+  "74aba2b0ed6e3c8b": "Run only once",
   "91f00ce131649230": "Ignorer les requêtes de plus de (minutes)",
   "731eb6db78ec1eeb": "Exécuter chaque requête",
   "80d426b3ede86087": "Clé de requête en double",
@@ -3539,6 +3540,7 @@
   "dacb40d170b2af7d": "Tous les jours",
   "d1a4bc08377537c4": "En semaine",
   "3ee11581d8862b41": "Choisir les jours",
+  "38e9c1b2e8cc0518": "On webhook, once",
   "4ca0309557e3e88e": ["Une fois, le ", ["date"], " à ", ["time"]],
   "d233ff3336e524e0": [["days"], " à ", ["time"]],
   "40a6e4f62efd2581": [["days"], " à ", ["time"], " ", ["zone"]],
