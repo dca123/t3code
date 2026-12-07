@@ -50,58 +50,52 @@ type Translate = ReturnType<typeof useGT>;
 function phaseLabel(gt: Translate, phase: ThreadVoicePhase) {
   switch (phase) {
     case "microphone":
-      return gt("Opening microphone…");
+      return gt`Opening microphone…`;
     case "gathering":
-      return gt("Gathering network candidates…");
+      return gt`Gathering network candidates…`;
     case "placing":
-      return gt("Placing call…");
+      return gt`Placing call…`;
     case "connecting":
-      return gt("Connecting audio…");
+      return gt`Connecting audio…`;
     case "connected":
-      return gt("Voice call connected");
+      return gt`Voice call connected`;
     case "reconnecting":
-      return gt("Voice connection interrupted. Reconnecting…");
+      return gt`Voice connection interrupted. Reconnecting…`;
   }
 }
 
 function endMessage(gt: Translate, reason: ThreadVoiceEndReason) {
   switch (reason) {
     case "hung-up":
-      return gt("You hung up.");
+      return gt`You hung up.`;
     case "silence":
-      return gt("The call ended after five minutes of silence.");
+      return gt`The call ended after five minutes of silence.`;
     case "microphone-blocked":
       return /mac/i.test(navigator.platform)
-        ? gt(
-            "Microphone access is blocked. Allow it in System Settings → Privacy & Security → Microphone, then retry.",
-          )
-        : gt(
-            "Microphone access is blocked. Allow access in your browser or system settings, then retry.",
-          );
+        ? gt`Microphone access is blocked. Allow it in System Settings → Privacy & Security → Microphone, then retry.`
+        : gt`Microphone access is blocked. Allow access in your browser or system settings, then retry.`;
     case "microphone-unavailable":
-      return gt("Could not open the microphone. Connect or select an input device, then retry.");
+      return gt`Could not open the microphone. Connect or select an input device, then retry.`;
     case "microphone-ended":
-      return gt("The microphone stopped. Check your input device, then start a new call.");
+      return gt`The microphone stopped. Check your input device, then start a new call.`;
     case "thread-unavailable":
-      return gt(
-        "This thread cannot take a call yet. Send its first message or open an active thread.",
-      );
+      return gt`This thread cannot take a call yet. Send its first message or open an active thread.`;
     case "sign-in":
-      return gt("Sign in to Codex with ChatGPT, then try the call again.");
+      return gt`Sign in to Codex with ChatGPT, then try the call again.`;
     case "busy":
-      return gt("A call is already open. Hang up there before starting another.");
+      return gt`A call is already open. Hang up there before starting another.`;
     case "disabled":
-      return gt("Voice calls are off on this server.");
+      return gt`Voice calls are off on this server.`;
     case "playback-blocked":
-      return gt("Call audio could not play. Check your sound settings, then retry.");
+      return gt`Call audio could not play. Check your sound settings, then retry.`;
     case "remote-ended":
-      return gt("ChatGPT voice ended the call. Start a new call to continue.");
+      return gt`ChatGPT voice ended the call. Start a new call to continue.`;
     case "connection-lost":
-      return gt("The voice connection was lost. Start a new call to continue.");
+      return gt`The voice connection was lost. Start a new call to continue.`;
     case "setup-timeout":
-      return gt("The call took too long to connect. Check your connection and try again.");
+      return gt`The call took too long to connect. Check your connection and try again.`;
     case "connection":
-      return gt("Could not connect to ChatGPT voice. Check your connection and try again.");
+      return gt`Could not connect to ChatGPT voice. Check your connection and try again.`;
   }
 }
 
@@ -395,7 +389,7 @@ export function ThreadVoiceCallButton({
             upstreamEndsAt = expiresAt;
             clearTimeout(upstreamWarning);
             upstreamWarning = setTimeout(
-              () => toastManager.add({ type: "warning", title: gt("Voice session ends soon") }),
+              () => toastManager.add({ type: "warning", title: gt`Voice session ends soon` }),
               Math.max(0, expiresAt - Date.now() - 60_000),
             );
             break;
@@ -453,7 +447,7 @@ export function ThreadVoiceCallButton({
           )}
           className="min-w-0 truncate text-xs font-medium text-muted-foreground hover:text-foreground"
         >
-          {gt('On a call in "{thread}"', { thread: active.target.title })}
+          {gt`On a call in "${{ thread: active.target.title }}"`}
         </Link>
       );
     }
@@ -471,7 +465,7 @@ export function ThreadVoiceCallButton({
         )
       : null;
   }
-  const label = gt("Start voice call");
+  const label = gt`Start voice call`;
   return (
     <>
       {ended !== null &&
@@ -479,7 +473,7 @@ export function ThreadVoiceCallButton({
         statusTarget !== null &&
         createPortal(
           <section
-            aria-label={gt("Thread voice call")}
+            aria-label={gt`Thread voice call`}
             data-voice-phase="ended"
             className={panelClass}
           >
@@ -490,7 +484,7 @@ export function ThreadVoiceCallButton({
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label={gt("Dismiss call status")}
+              aria-label={gt`Dismiss call status`}
               onClick={() => useThreadVoiceCallStore.setState({ ended: null })}
             >
               <XIcon />
@@ -499,7 +493,7 @@ export function ThreadVoiceCallButton({
           statusTarget,
         )}
       <SharedTooltipTrigger
-        label={available ? label : gt("Send the first message before calling")}
+        label={available ? label : gt`Send the first message before calling`}
         render={
           <Button
             type="button"
@@ -592,9 +586,9 @@ function callStatusLabel(
   handoffFailed: boolean,
 ) {
   if (phase !== "connected") return phaseLabel(gt, phase);
-  if (agentStatus === "approval") return gt("Approval needed");
-  if (handoffFailed) return gt("Handoff failed");
-  if (agentStatus === "working") return gt("Agent working");
+  if (agentStatus === "approval") return gt`Approval needed`;
+  if (handoffFailed) return gt`Handoff failed`;
+  if (agentStatus === "working") return gt`Agent working`;
   return phaseLabel(gt, phase);
 }
 
@@ -611,7 +605,7 @@ function CallStatus({
   const status = callStatusLabel(gt, call.phase, agentStatus, handoffFailed);
   return (
     <section
-      aria-label={gt("Thread voice call")}
+      aria-label={gt`Thread voice call`}
       data-voice-phase={call.phase}
       className={panelClass}
     >
@@ -624,17 +618,17 @@ function CallStatus({
         </span>
         <CallClock startedAt={call.startedAt} />
       </div>
-      <AudioLevel icon={MicIcon} label={gt("Microphone level")} bind={call.bindMicMeter} />
+      <AudioLevel icon={MicIcon} label={gt`Microphone level`} bind={call.bindMicMeter} />
       <AudioLevel
         icon={Volume2Icon}
-        label={gt("Incoming audio level")}
+        label={gt`Incoming audio level`}
         bind={call.bindIncomingMeter}
       />
       <Button
         type="button"
         size="icon-xs"
         variant="destructive"
-        aria-label={gt("Hang up voice call")}
+        aria-label={gt`Hang up voice call`}
         onClick={() => call.finish("hung-up")}
       >
         <PhoneOffIcon />

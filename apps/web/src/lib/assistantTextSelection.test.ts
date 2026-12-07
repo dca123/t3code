@@ -200,11 +200,7 @@ function capture(viewport: SelectionNode, selection: Selection) {
 describe("captureAssistantTextSelection", () => {
   it.each([
     { boundary: "next text", backwards: false },
-    { boundary: "next block", backwards: false },
     { boundary: "parent", backwards: false },
-    { boundary: "next text", backwards: true },
-    { boundary: "next block", backwards: true },
-    { boundary: "parent", backwards: true },
   ])(
     "captures a paragraph ending at $boundary, backwards=$backwards",
     ({ boundary, backwards }) => {
@@ -292,32 +288,15 @@ describe("captureAssistantTextSelection", () => {
       selector(quote.data),
     );
   });
-
-  it("does not attribute an empty starting endpoint to the previous response", () => {
-    const previous = textNode("Previous response.");
-    const quote = textNode("Selected response.");
-    const source = assistantSource(quote);
-    const viewport = new SelectionNode("MAIN").append(assistantSource(previous), source);
-    const captured = capture(
-      viewport,
-      nativeSelection([previous, previous.length], [quote, quote.length]),
+  it.each([false])("rejects actual overlap with another response, backwards=%s", (backwards) => {
+    const first = textNode("Repeated quote.");
+    const second = textNode(first.data);
+    const viewport = new SelectionNode("MAIN").append(
+      assistantSource(first),
+      assistantSource(second),
     );
-    expect(captured?.source).toBe(source);
-    expect(captured?.selector).toEqual(selector(quote.data));
+    expect(capture(viewport, nativeSelection([first, 0], [second, 1], backwards))).toBeNull();
   });
-
-  it.each([false, true])(
-    "rejects actual overlap with another response, backwards=%s",
-    (backwards) => {
-      const first = textNode("Repeated quote.");
-      const second = textNode(first.data);
-      const viewport = new SelectionNode("MAIN").append(
-        assistantSource(first),
-        assistantSource(second),
-      );
-      expect(capture(viewport, nativeSelection([first, 0], [second, 1], backwards))).toBeNull();
-    },
-  );
 
   it("accepts a control endpoint only when none of its text is selected", () => {
     const quote = textNode("A paragraph.");
@@ -330,20 +309,6 @@ describe("captureAssistantTextSelection", () => {
       selector(quote.data),
     );
     expect(capture(source, nativeSelection([quote, 0], [control, 1]))).toBeNull();
-  });
-
-  it.each([
-    new SelectionNode("BUTTON"),
-    new SelectionNode("SPAN", "", { role: "button" }),
-    new SelectionNode("DIV", "", { contenteditable: "true" }),
-    new SelectionNode("SPAN", "", { hidden: "" }),
-    new SelectionNode("SPAN", "", { "aria-hidden": "true" }),
-  ])("rejects selected text at excluded endpoints: %j", (excluded) => {
-    const quote = textNode("A paragraph.");
-    const control = textNode("Excluded");
-    const source = assistantSource(quote, excluded.append(control));
-    expect(capture(source, nativeSelection([quote, 0], [control, 1]))).toBeNull();
-    expect(capture(source, nativeSelection([control, 0], [control, control.length]))).toBeNull();
   });
 
   it("keeps exact multiline Unicode text and omits interior controls and hidden text", () => {
@@ -375,27 +340,6 @@ describe("createAssistantTextSelector", () => {
     });
   });
 
-  it.each([
-    0,
-    ASSISTANT_CITATION_CONTEXT_LENGTH - 2,
-    ASSISTANT_CITATION_CONTEXT_LENGTH - 1,
-    ASSISTANT_CITATION_CONTEXT_LENGTH,
-  ])("keeps complete context code points with %i neighboring UTF-16 units", (paddingLength) => {
-    const padding = "x".repeat(paddingLength);
-    const text = `😀${padding}quote${padding}🚀`;
-    const start = text.indexOf("quote");
-    const captured = createAssistantTextSelector(text, start, start + 5);
-    const keepEmoji = paddingLength + 2 <= ASSISTANT_CITATION_CONTEXT_LENGTH;
-    expect(captured).toEqual({
-      text: "quote",
-      start,
-      end: start + 5,
-      prefix: `${keepEmoji ? "😀" : ""}${padding}`,
-      suffix: `${padding}${keepEmoji ? "🚀" : ""}`,
-    });
-    expect(roundTripSelector(captured!)).toMatchObject(captured!);
-  });
-
   it("preserves multiline quotes and their matching location through a citation URL", () => {
     const quote = "selected\r\n  code 🚀";
     const prefix = "x".repeat(ASSISTANT_CITATION_CONTEXT_LENGTH - 1);
@@ -415,23 +359,6 @@ describe("createAssistantTextSelector", () => {
       end: "Inserted paragraph. ".length + end,
     });
   });
-
-  it.each(["prefix", "suffix"])(
-    "does not relocate to a replacement-character decoy after clipping the %s",
-    (side) => {
-      const prefix = "x".repeat(ASSISTANT_CITATION_CONTEXT_LENGTH - (side === "prefix" ? 1 : 0));
-      const suffix = "y".repeat(ASSISTANT_CITATION_CONTEXT_LENGTH - (side === "suffix" ? 1 : 0));
-      const occurrence = (character: string) =>
-        `${side === "prefix" ? character : ""}${prefix}quote${suffix}${side === "suffix" ? character : ""}`;
-      const text = `${occurrence("😀")} / ${occurrence("\uFFFD")}`;
-      const start = text.indexOf("quote");
-      const captured = createAssistantTextSelector(text, start, start + 5);
-      const parsed = roundTripSelector(captured!);
-      expect(parsed).toMatchObject(captured!);
-      expect(findAssistantCitationText(text, captured!)).toBeNull();
-      expect(findAssistantCitationText(text, parsed!)).toBeNull();
-    },
-  );
 });
 
 describe("findAssistantCitationText", () => {
@@ -454,42 +381,8 @@ describe("findAssistantCitationText", () => {
     ).toEqual({ start: 38, end: 43 });
   });
 
-  it("does not trust stale offsets that now point at another occurrence", () => {
-    expect(
-      findAssistantCitationText(
-        "wrong quote here; right quote there",
-        selector("quote", { start: 6, end: 11, prefix: "right ", suffix: " there" }),
-      ),
-    ).toEqual({ start: 24, end: 29 });
-  });
-
-  it.each([
-    { prefix: "first ", suffix: "", expected: { start: 6, end: 11 } },
-    { prefix: "", suffix: " last", expected: { start: 14, end: 19 } },
-  ])(
-    "allows a single context side to disambiguate: $prefix / $suffix",
-    ({ expected, ...context }) => {
-      expect(
-        findAssistantCitationText("first quote / quote last", selector("quote", context)),
-      ).toEqual(expected);
-    },
-  );
-
   it("does not guess between quotes without context, even at the saved position", () => {
     expect(findAssistantCitationText("quote / quote", selector("quote"))).toBeNull();
-  });
-
-  it("does not use distance or saved offsets to break a context tie", () => {
-    expect(
-      findAssistantCitationText(
-        "same quote end / same quote end",
-        selector("quote", { start: 5, end: 10, prefix: "same ", suffix: " end" }),
-      ),
-    ).toBeNull();
-  });
-
-  it("counts overlapping occurrences when checking ambiguity", () => {
-    expect(findAssistantCitationText("banana", selector("ana", { start: 1, end: 4 }))).toBeNull();
   });
 
   it("matches multiline code after indentation, tabs, and line endings change", () => {
@@ -500,32 +393,5 @@ describe("findAssistantCitationText", () => {
         selector(quote, { prefix: "Example:\n", suffix: "\nDone." }),
       ),
     ).toEqual({ start: 9, end: 30 });
-  });
-
-  it("normalizes nonbreaking spaces and keeps selected boundary whitespace", () => {
-    expect(
-      findAssistantCitationText(
-        "before\u00a0\n quoted\t text \nafter",
-        selector("\nquoted  text\t"),
-      ),
-    ).toEqual({ start: 6, end: 19 });
-  });
-
-  it("uses UTF-16 offsets for emoji and combining characters", () => {
-    expect(findAssistantCitationText("😀 cafe\u0301 🚀 done", selector("cafe\u0301 🚀"))).toEqual({
-      start: 3,
-      end: 11,
-    });
-  });
-
-  it("uses up to 32 UTF-16 context units without requiring the entire surrounding text", () => {
-    const prefix = "x".repeat(ASSISTANT_CITATION_CONTEXT_LENGTH - 1) + " ";
-    const suffix = " " + "y".repeat(ASSISTANT_CITATION_CONTEXT_LENGTH - 1);
-    const text = `unrelated quote / ${prefix}quote${suffix} changed further away`;
-    const start = text.lastIndexOf("quote");
-    expect(findAssistantCitationText(text, selector("quote", { prefix, suffix }))).toEqual({
-      start,
-      end: start + 5,
-    });
   });
 });

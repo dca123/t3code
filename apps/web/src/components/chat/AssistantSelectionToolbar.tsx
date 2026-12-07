@@ -15,10 +15,12 @@ import {
 } from "react";
 import { MessageSquareIcon } from "lucide-react";
 import { useGT } from "gt-react";
+import { Volume2Icon } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   captureAssistantTextSelection,
   type AssistantCitationSourceAnchor,
+  type AssistantMessageSourceAnchor,
 } from "~/lib/assistantTextSelection";
 import {
   isSelectionRectVisible,
@@ -34,19 +36,25 @@ export function AssistantSelectionToolbar({
   viewport,
   threadRef,
   onCite,
+  readFromHere,
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
-  onCite: (
+  onCite?: (
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
     action: "comment" | "preset",
   ) => boolean;
+  /** Reads a reply aloud from the start of the selection. */
+  readFromHere?: {
+    readonly canRead: (messageId: MessageId) => boolean;
+    readonly read: (messageId: MessageId, node: Node, offset: number) => void;
+  };
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
     position: SelectionActionPoint;
-    sourceAnchor: AssistantCitationSourceAnchor;
+    sourceAnchor: AssistantMessageSourceAnchor;
   } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
@@ -60,7 +68,7 @@ export function AssistantSelectionToolbar({
       return false;
     const citation =
       comment === undefined ? selection.citation : { ...selection.citation, comment };
-    if (!onCite(citation, selection.sourceAnchor, action)) return false;
+    if (!onCite?.(citation, selection.sourceAnchor, action)) return false;
     window.getSelection()?.removeAllRanges();
     dismiss();
     return true;
@@ -205,11 +213,11 @@ export function AssistantSelectionToolbar({
       ) {
         return;
       }
-      const button = toolbar.querySelector<HTMLButtonElement>("button:not(:disabled)");
-      if (!button) return;
+      const action = toolbar.querySelector<HTMLButtonElement>("button:enabled");
+      if (!action) return;
       event.preventDefault();
       event.stopPropagation();
-      button.focus({ preventScroll: true });
+      action.focus({ preventScroll: true });
     };
     // Tab belongs to the foreground chat; a background timeline only follows its selection.
     if (!backgroundThread) document.addEventListener("keydown", focusActions, true);
@@ -223,12 +231,22 @@ export function AssistantSelectionToolbar({
   }, [backgroundThread, threadRef, viewport]);
 
   if (!selection) return null;
+  const { messageId } = selection.citation;
+  const readable = readFromHere?.canRead(messageId) === true;
+  const read = () => {
+    const { range } = selection.sourceAnchor;
+    readFromHere?.read(messageId, range.startContainer, range.startOffset);
+    window.getSelection()?.removeAllRanges();
+    dismiss();
+  };
+  if (!onCite && !readable) return null;
   return (
     <AssistantSelectionActions
       toolbarRef={toolbarRef}
       position={selection.position}
       tooLong={selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH}
-      onCite={cite}
+      {...(onCite ? { onCite: cite } : {})}
+      {...(readable ? { onRead: read } : {})}
       onDismiss={dismiss}
       portal={document.body}
     />
@@ -240,13 +258,15 @@ export function AssistantSelectionActions({
   position,
   tooLong,
   onCite,
+  onRead,
   onDismiss,
   portal,
 }: {
   toolbarRef: RefObject<HTMLDivElement | null>;
   position: SelectionActionPoint;
   tooLong: boolean;
-  onCite: (action: "comment" | "preset", comment?: string) => boolean;
+  onCite?: (action: "comment" | "preset", comment?: string) => boolean;
+  onRead?: () => void;
   onDismiss: () => void;
   portal: HTMLElement;
 }) {
@@ -267,7 +287,7 @@ export function AssistantSelectionActions({
     <div
       ref={toolbarRef}
       role="toolbar"
-      aria-label={gt("Annotate selection")}
+      aria-label={gt`Annotate selection`}
       data-assistant-selection-toolbar={backgroundThread ? undefined : "true"}
       className="fixed z-50 flex max-w-[calc(100vw-1rem)] gap-1 rounded-md border border-border bg-popover p-1 shadow-md"
 
@@ -280,36 +300,46 @@ export function AssistantSelectionActions({
         }
       }}
     >
-      <Button
-        type="button"
-        size="xs"
-        variant="ghost"
-        aria-label={tooLong ? gt("Selection is too long to cite") : gt("Comment")}
-        disabled={tooLong}
-        onClick={() => onCite("comment")}
-      >
-        {tooLong ? gt("Shorten selection") : <MessageSquareIcon aria-hidden="true" />}
-      </Button>
-      <Button
-        type="button"
-        size="xs"
-        variant="ghost"
-        aria-label={gt("Looks good")}
-        disabled={tooLong}
-        onClick={() => onCite("preset", "Looks good")}
-      >
-        {"\uD83D\uDC4D"}
-      </Button>
-      <Button
-        type="button"
-        size="xs"
-        variant="ghost"
-        aria-label={gt("Can you explain this?")}
-        disabled={tooLong}
-        onClick={() => onCite("preset", "Can you explain this?")}
-      >
-        {"\u2753"}
-      </Button>
+      {onCite ? (
+        <>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label={tooLong ? gt`Selection is too long to cite` : gt`Comment`}
+            disabled={tooLong}
+            onClick={() => onCite("comment")}
+          >
+            {tooLong ? gt`Shorten selection` : <MessageSquareIcon aria-hidden="true" />}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label={gt`Looks good`}
+            disabled={tooLong}
+            onClick={() => onCite("preset", "Looks good")}
+          >
+            {"\uD83D\uDC4D"}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label={gt`Can you explain this?`}
+            disabled={tooLong}
+            onClick={() => onCite("preset", "Can you explain this?")}
+          >
+            {"\u2753"}
+          </Button>
+        </>
+      ) : null}
+      {onRead ? (
+        <Button type="button" size="xs" variant="glass" onClick={onRead}>
+          <Volume2Icon aria-hidden="true" className="size-3.5" />
+          {gt`Read from here`}
+        </Button>
+      ) : null}
     </div>,
     portal,
   );

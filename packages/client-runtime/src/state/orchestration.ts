@@ -106,7 +106,7 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
         if (Option.isNone(session)) {
           return yield* new EnvironmentRpcUnavailableError({
             environmentId: supervisor.target.environmentId,
-            ...translatableMessage(msg("The environment has no session.")),
+            ...translatableMessage(msg`The environment has no session.`),
           });
         }
         const config = yield* session.value.initialConfig;
@@ -132,7 +132,7 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
         if (Option.isNone(prepared)) {
           return yield* new EnvironmentRpcUnavailableError({
             environmentId: supervisor.target.environmentId,
-            ...translatableMessage(msg("The source environment is not connected.")),
+            ...translatableMessage(msg`The source environment is not connected.`),
           });
         }
         return yield* fetchEnvironmentThreadTranscript({
@@ -245,6 +245,12 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
     archivedShellSnapshot: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:archived-shell-snapshot",
       tag: ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot,
+      execute: (input) =>
+        request(ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot, {
+          compactShell: true,
+          compactIds: true,
+          ...input,
+        }),
       // The shell reports archiving a thread, and deleting or changing an archived one, as a removal,
       // and replaces `removedAt` on each one.
       refreshTrigger: ({ environmentId }) => {
@@ -256,6 +262,12 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
     threadFamily: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-family-for-delete",
       tag: ORCHESTRATION_V2_WS_METHODS.getThreadFamily,
+      execute: (input) =>
+        request(ORCHESTRATION_V2_WS_METHODS.getThreadFamily, {
+          compactShell: true,
+          compactIds: true,
+          ...input,
+        }),
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),

@@ -56,8 +56,8 @@ export function useWorktreeRecovery(input: {
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: gt("Could not recreate worktree"),
-          description: error instanceof Error ? error.message : gt("Try again."),
+          title: gt`Could not recreate worktree`,
+          description: error instanceof Error ? error.message : gt`Try again.`,
         });
         return;
       }
@@ -67,19 +67,16 @@ export function useWorktreeRecovery(input: {
         type: setupWarning === null ? "success" : "warning",
         title:
           setupWarning === null
-            ? gt("Worktree recreated")
-            : gt("Worktree recreated, but setup could not start"),
+            ? gt`Worktree recreated`
+            : gt`Worktree recreated, but setup could not start`,
         description: [
           branchRecovery === "in_use"
-            ? gt(
-                "The old branch is checked out elsewhere. Created {branch} from the default branch.",
-                { branch },
-              )
+            ? gt`The old branch is checked out elsewhere. Created ${{ branch }} from the default branch.`
             : branchRecovery === "missing" || branchRecovery === "detached"
-              ? gt("Created {branch} from the default branch.", { branch })
-              : gt("Checked out {branch}.", { branch }),
+              ? gt`Created ${{ branch }} from the default branch.`
+              : gt`Checked out ${{ branch }}.`,
           setupWarning,
-          gt("Send your message again to continue."),
+          gt`Send your message again to continue.`,
         ]
           .filter(Boolean)
           .join(" "),
@@ -100,7 +97,7 @@ export function RecreateWorktreeButton({ path }: { readonly path: string }) {
       disabled={recovery.disabled}
       onClick={() => void recovery.recreate()}
     >
-      {recovery.pending ? gt("Recreating worktree...") : gt("Recreate worktree")}
+      {recovery.pending ? gt`Recreating worktree...` : gt`Recreate worktree`}
     </Button>
   );
 }
@@ -110,7 +107,7 @@ export function missingWorktreeBanner(path: string): ComposerBannerStackItem {
     id: "missing-worktree",
     variant: "warning",
     icon: <FolderXIcon aria-hidden />,
-    title: m(msg("Worktree folder is missing")),
+    title: m(msg`Worktree folder is missing`),
     description: path,
     actions: <RecreateWorktreeButton path={path} />,
   };

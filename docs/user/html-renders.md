@@ -8,7 +8,7 @@ Ask an agent for a visual (e.g. "show this as a chart" or "make a collage of the
 
 On web and desktop, select text in a page to comment on it, just as you would in a written reply. The quote stays highlighted in the page while it is in your draft. Click the highlight to edit or delete the comment. The agent receives the quote with the page's title.
 
-- **Local images**: Embedded when published so they stay intact even if the original files move or are deleted.
+- **Local images**: Embedded when published so they stay intact even if the original files move or are deleted. Only threads with Full access can reference a local image by path; other threads embed it as a `data:` URI.
 - **Preview browser**: Before publishing, agents verify their visual with T3 Code's bundled headless Chromium (~120 MB one-time download, shared with [remote browser tabs](./remote-access.md#browser-host-setup)).
 - **Network restrictions**: Previews can load public CDN assets but block private/local-network IPs. If Clash/Mihomo fake-IP DNS causes CDN loads to fail, inline the resource, add the host to `fake-ip-filter`, or switch proxy DNS to `redir-host`.
 

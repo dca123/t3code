@@ -33,9 +33,9 @@ export function ContinueSideChat({ thread }: { readonly thread: EnvironmentThrea
   );
 
   const disabledReason = () => {
-    if (!canFork) return gt("You don't have permission to create a thread here.");
-    if (continuation.kind === "running") return gt("Wait for the current turn to finish.");
-    if (continuation.kind === "no-reply") return gt("Available after the first completed reply.");
+    if (!canFork) return gt`You don't have permission to create a thread here.`;
+    if (continuation.kind === "running") return gt`Wait for the current turn to finish.`;
+    if (continuation.kind === "no-reply") return gt`Available after the first completed reply.`;
     return null;
   };
   const reason = disabledReason();
@@ -57,8 +57,8 @@ export function ContinueSideChat({ thread }: { readonly thread: EnvironmentThrea
       setContinuing(false);
       if (!isAtomCommandInterrupted(result)) {
         Dialog.alert(
-          gt("Could not continue in a new thread"),
-          gt("Reconnect and check the thread list before trying again."),
+          gt`Could not continue in a new thread`,
+          gt`Reconnect and check the thread list before trying again.`,
         );
       }
       return;
@@ -67,8 +67,8 @@ export function ContinueSideChat({ thread }: { readonly thread: EnvironmentThrea
     setContinuing(false);
     if (!ready) {
       Dialog.alert(
-        gt("Thread created but not loaded"),
-        gt("Reconnect and open the new thread from the thread list."),
+        gt`Thread created but not loaded`,
+        gt`Reconnect and open the new thread from the thread list.`,
       );
       return;
     }
@@ -78,7 +78,7 @@ export function ContinueSideChat({ thread }: { readonly thread: EnvironmentThrea
   return (
     <View className="flex-row items-center gap-2 px-4 py-2">
       <Button
-        label={gt("Continue in new thread")}
+        label={gt`Continue in new thread`}
         size="compact"
         disabled={reason !== null}
         loading={continuing}

@@ -28,7 +28,7 @@ export function ThreadLightModeRow({ threadRef }: { threadRef: ScopedThreadRef }
           checked={on}
           onCheckedChange={(next) => {
             if (!setThreadLightMode(threadRef, next)) {
-              toastManager.add({ type: "error", title: gt("Could not save light mode") });
+              toastManager.add({ type: "error", title: gt`Could not save light mode` });
             }
           }}
         />

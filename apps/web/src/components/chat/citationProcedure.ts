@@ -26,6 +26,8 @@ export type CitationPhase =
 export interface CitedThreadSnapshot {
   readonly message: "assistant" | "other" | null;
   readonly hasMoreHistory: boolean;
+  /** Loaded deferred turn folds; a page that opens one made progress toward the response. */
+  readonly deferredTurnFolds: number;
   readonly loadFailed?: true;
 }
 
@@ -44,16 +46,14 @@ const HISTORY_LOAD_ERROR = "Could not load history.";
 
 const COULD_NOT_LOAD = {
   _tag: "failed",
-  title: msg("Could not load the cited response"),
-  description: msg(
-    "Load earlier turns, then click the citation to try again. Your saved quote is unchanged.",
-  ),
+  title: msg`Could not load the cited response`,
+  description: msg`Load earlier turns, then click the citation to try again. Your saved quote is unchanged.`,
 } as const;
 
 const UNAVAILABLE = {
   _tag: "failed",
-  title: msg("The cited response is unavailable"),
-  description: msg("It may have been removed. The selected text is still saved in your citation."),
+  title: msg`The cited response is unavailable`,
+  description: msg`It may have been removed. The selected text is still saved in your citation.`,
 } as const;
 
 /**
@@ -67,7 +67,9 @@ export async function loadCitedHistory(input: {
   readonly readThread: () => Promise<CitedThreadSnapshot | null>;
   readonly loadThrough: () => Promise<HistoryPageResult>;
 }): Promise<CitedHistoryOutcome> {
-  for (let attempts = 0; ; attempts += 1) {
+  let attempts = 0;
+  let folds = Number.POSITIVE_INFINITY;
+  while (true) {
     const thread = await input.readThread();
     if (thread === null || input.signal.aborted) return { _tag: "aborted" };
     if (thread.loadFailed) return COULD_NOT_LOAD;
@@ -75,11 +77,15 @@ export async function loadCitedHistory(input: {
     if (thread.message === "other") {
       return {
         _tag: "failed",
-        title: msg("The citation does not refer to an assistant response"),
-        description: msg("The selected text is still saved in your citation."),
+        title: msg`The citation does not refer to an assistant response`,
+        description: msg`The selected text is still saved in your citation.`,
       };
     }
     if (!thread.hasMoreHistory) return UNAVAILABLE;
+    // A jump opens a couple of folds at a time, so newer folds would use up the budget. Steps
+    // that open folds only shrink the count and end on their own; only the rest count.
+    if (thread.deferredTurnFolds >= folds) attempts += 1;
+    folds = thread.deferredTurnFolds;
     if (attempts >= MAX_CITATION_PAGES) return COULD_NOT_LOAD;
     const result = await input.loadThrough();
     if (input.signal.aborted) return { _tag: "aborted" };
@@ -101,7 +107,9 @@ export function resolveCitationPhase(input: {
   const source = input.entries.find(
     (entry) =>
       (entry.kind === "message" && entry.message.id === input.messageId) ||
-      ((entry.kind === "sent-message" || entry.kind === "html-render") &&
+      ((entry.kind === "sent-message" ||
+        entry.kind === "proposed-plan" ||
+        entry.kind === "html-render") &&
         entry.id === input.messageId),
   );
   // The history store can hold the message a render before the entries do.
@@ -110,7 +118,9 @@ export function resolveCitationPhase(input: {
   const row = input.rows.find(
     (candidate) =>
       (candidate.kind === "message" && candidate.message.id === input.messageId) ||
-      ((candidate.kind === "sent-message" || candidate.kind === "html-render") &&
+      ((candidate.kind === "sent-message" ||
+        candidate.kind === "proposed-plan" ||
+        candidate.kind === "html-render") &&
         candidate.id === input.messageId),
   );
   if (row) return { _tag: "ready", rowId: row.id };
@@ -135,12 +145,16 @@ export function citedThreadSnapshot(input: {
 }): CitedThreadSnapshot | null {
   if (input.history.loading) return null;
   if (input.thread === null) {
-    if (input.status === "deleted") return { message: null, hasMoreHistory: false };
-    return input.error === null ? null : { message: null, hasMoreHistory: false, loadFailed: true };
+    if (input.status === "deleted")
+      return { message: null, hasMoreHistory: false, deferredTurnFolds: 0 };
+    return input.error === null
+      ? null
+      : { message: null, hasMoreHistory: false, deferredTurnFolds: 0, loadFailed: true };
   }
   // Older pages merge into the visible turn items, not the message list.
   const item = input.thread.projection.visibleTurnItems.find(
     ({ item }) =>
+      (item.type === "proposed_plan" && item.id === input.messageId) ||
       ((item.type === "assistant_message" || item.type === "user_message") &&
         item.messageId === input.messageId) ||
       (item.type === "dynamic_tool" &&
@@ -149,9 +163,17 @@ export function citedThreadSnapshot(input: {
         (sentMessageFromToolItem(item) !== undefined ||
           htmlRenderFromToolItem(item) !== undefined)),
   )?.item;
+  const deferredTurnFolds = input.thread.projection.visibleTurnItems.filter(
+    (row) => row.item.deferredWork?.deferredTurn === true,
+  ).length;
   return {
     message: item === undefined ? null : item.type === "user_message" ? "other" : "assistant",
-    hasMoreHistory: input.history.hasMoreHistory,
+    // A message the thread lacks can also sit in a gap a jump left or inside a deferred turn fold.
+    hasMoreHistory:
+      input.history.hasMoreHistory ||
+      (input.history.gaps?.length ?? 0) > 0 ||
+      deferredTurnFolds > 0,
+    deferredTurnFolds,
   };
 }
 
@@ -219,7 +241,7 @@ const citedHistoryAtom = Atom.family(
           const result = await runAtomCommand(
             get.registry,
             threadEnvironment.loadEarlierHistory,
-            { environmentId, input: { threadId, throughEntryId: messageId } },
+            { environmentId, input: { threadId, throughEntryId: messageId, detach: true } },
             { label: HISTORY_COMMAND_LABEL, reportFailure: false },
           );
           return result._tag === "Success"

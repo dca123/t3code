@@ -29,7 +29,7 @@ function CallLogMenu({
 
   const copy = async () => {
     const copyFailed = () =>
-      toastManager.add({ type: "error", title: gt("Could not copy call log") });
+      toastManager.add({ type: "error", title: gt`Could not copy call log` });
     if (!navigator.clipboard?.writeText) {
       copyFailed();
       return;
@@ -52,7 +52,7 @@ function CallLogMenu({
             ])
           : text.then((value) => navigator.clipboard.writeText(value));
       await Promise.all([write, text]);
-      toastManager.add({ type: "success", title: gt("Call log copied") });
+      toastManager.add({ type: "success", title: gt`Call log copied` });
     } catch {
       copyFailed();
     }
@@ -61,7 +61,7 @@ function CallLogMenu({
   return (
     <Menu>
       <MenuTrigger
-        render={<Button size="icon-xs" variant="ghost" aria-label={gt("Voice call actions")} />}
+        render={<Button size="icon-xs" variant="ghost" aria-label={gt`Voice call actions`} />}
       >
         <EllipsisIcon aria-hidden="true" />
       </MenuTrigger>
@@ -71,7 +71,7 @@ function CallLogMenu({
             void copy();
           }}
         >
-          {gt("Copy call log")}
+          {gt`Copy call log`}
         </MenuItem>
       </MenuPopup>
     </Menu>
@@ -92,7 +92,7 @@ export function ThreadVoiceCallRow({
       data-voice-call-row={callId}
     >
       <PhoneIcon aria-hidden="true" className="size-3 shrink-0" />
-      <span>{gt("Voice call")}</span>
+      <span>{gt`Voice call`}</span>
       {threadRef !== null ? <CallLogMenu callId={callId} target={threadRef} /> : null}
     </div>
   );

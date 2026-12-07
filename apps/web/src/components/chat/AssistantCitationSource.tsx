@@ -212,8 +212,8 @@ function observeAssistantCitationSource({
             request.onComplete();
             toastManager.add({
               type: "warning",
-              title: m(msg("Could not open the cited response")),
-              description: m(msg("Click the citation to try again.")),
+              title: m(msg`Could not open the cited response`),
+              description: m(msg`Click the citation to try again.`),
             });
           },
         );
@@ -233,8 +233,8 @@ function observeAssistantCitationSource({
       if (!range) {
         toastManager.add({
           type: "warning",
-          title: m(msg("The quoted text has changed")),
-          description: m(msg("Showing the source response. The saved quote is unchanged.")),
+          title: m(msg`The quoted text has changed`),
+          description: m(msg`Showing the source response. The saved quote is unchanged.`),
         });
       }
     }
