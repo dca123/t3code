@@ -22829,5 +22829,14 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide"
+  "f105ebba00bd4f07": "Could not start a review guide",
+  "1aa5cbd1d8ce8285": "Merge options",
+  "649d5cca87b693f5": "Merge and settle?",
+  "0aa71091bc889bdc": "Merge and settle",
+  "919aca0ada7aab14": "The thread will settle after the merge succeeds.",
+  "84bbfda7e50031bb": "Confirm merge and settle thread?",
+  "5c11ee0e6030b7cc": "Merge and settle",
+  "fc876f16d4c144bd": "This pull request uses a merge queue. Settle the thread after it merges.",
+  "0a9f6e6d08b2e88f": "Couldn't merge and settle",
+  "e744c5711da0e394": "Merged and settled"
 }

@@ -314,8 +314,18 @@ export class GitHubBranchDeletionRefusedError extends Schema.TaggedError<GitHubB
   }
 }
 
+class GitHubImmediateMergeUnavailableError extends Schema.TaggedError<GitHubImmediateMergeUnavailableError>()(
+  "GitHubImmediateMergeUnavailableError",
+  {},
+) {
+  override get message(): string {
+    return "This pull request uses a merge queue. Use Merge, then settle the thread after it merges.";
+  }
+}
+
 export type GitHubPullRequestApiError =
   | GitHubBranchDeletionRefusedError
+  | GitHubImmediateMergeUnavailableError
   | GitHubStackActionError
   | GitHubRequestPolicy.GitHubApiError
   | GitHubPullRequestReadError
@@ -791,6 +801,7 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly expectedStackHeads?: ReadonlyArray<PullRequestStackHead>;
       readonly expectedHeadSha?: string;
       readonly removeAgentCreditsOnMerge?: boolean;
+      readonly requireImmediateMerge?: true;
       readonly mergeMethod?: PullRequestMergeMethod;
       readonly updateMethod?: PullRequestUpdateMethod;
     }) => Effect.Effect<ProviderChangeRequestSummary | void, GitHubPullRequestApiError>;
@@ -2953,6 +2964,9 @@ export const make = Effect.gen(function* () {
               actionSummary,
               graphql(target),
             );
+        }
+        if (input.requireImmediateMerge === true && state.isMergeQueueEnabled) {
+          return yield* new GitHubImmediateMergeUnavailableError();
         }
         let body: string | undefined;
         let expectedHead: string | undefined;

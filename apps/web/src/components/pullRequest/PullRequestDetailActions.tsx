@@ -37,6 +37,14 @@ export type PerformPullRequestAction = (
   updateMethod?: PullRequestUpdateMethod,
 ) => Promise<boolean>;
 
+export function MergeQueueSettleHint() {
+  return (
+    <p className="max-w-52 px-2 pb-1 text-xs text-muted-foreground">
+      <T>This pull request uses a merge queue. Settle the thread after it merges.</T>
+    </p>
+  );
+}
+
 export function ActOnEnvironmentPicker({
   environments,
   value,

@@ -37,7 +37,7 @@ import * as ServerActivation from "../serverActivation.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as PullRequestSyncReactor from "./PullRequestSyncReactor.ts";
-import { type PullRequestTestThread } from "./testkit/pullRequestFixtures.ts";
+import { v2PullRequestThread, type PullRequestTestThread } from "./testkit/pullRequestFixtures.ts";
 
 const NOW = "2026-08-28T12:00:00.000Z";
 const PROJECT_ID = ProjectId.make("sync-project");
@@ -162,6 +162,7 @@ function makeSummary(
 }
 
 interface HarnessOptions {
+  readonly runAction?: PullRequestService.PullRequestService["Service"]["runAction"];
   readonly invalidate?: PullRequestService.PullRequestService["Service"]["invalidate"];
   readonly batchesReads?: (input: PullRequestRef) => boolean;
   readonly snapshot: TestShellSnapshot;
@@ -181,6 +182,7 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
   const shellSnapshotReads = yield* Ref.make(0);
   const syncCommands = yield* Ref.make<ReadonlyArray<SyncCommand>>([]);
   const linkCommands = yield* Ref.make<ReadonlyArray<LinkCommand>>([]);
+  const settledThreads = yield* Ref.make<ReadonlyArray<ThreadId>>([]);
   const reopenCommands = yield* Queue.unbounded<ChecksReopenCommand>();
   const summaryCalls = yield* Ref.make<ReadonlyArray<PullRequestRef>>([]);
   const stackCalls = yield* Ref.make<ReadonlyArray<PullRequestRef>>([]);
@@ -205,6 +207,11 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
     });
 
   const dispatch: Orchestrator.OrchestratorV2Shape["dispatch"] = (command) => {
+    if (command.type === "thread.settle") {
+      return Ref.update(settledThreads, (threads) => [...threads, command.threadId]).pipe(
+        Effect.as({ sequence: 1, storedEvents: [] }),
+      );
+    }
     if (command.type === "thread.pull-request-link.sync") {
       return Ref.update(syncCommands, (recorded) => [...recorded, command]).pipe(
         Effect.andThen(options.onSync?.(command) ?? Effect.void),
@@ -226,6 +233,7 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
 
   const layerDependencies = Layer.mergeAll(
     Layer.mock(PullRequestService.PullRequestService)({
+      ...(options.runAction === undefined ? {} : { runAction: options.runAction }),
       withSharedProjectReads: (effect) => effect,
       batchesReads: (input) => Effect.succeed(options.batchesReads?.(input) ?? true),
       summary,
@@ -264,6 +272,13 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
         ),
     }),
     Layer.mock(Orchestrator.OrchestratorV2)({
+      getThreadShell: (id) =>
+        Ref.get(snapshots).pipe(
+          Effect.map(({ threads }) => {
+            const thread = threads.find((thread) => thread.id === id);
+            return thread === undefined ? null : v2PullRequestThread(thread);
+          }),
+        ),
       getShellSnapshot: () =>
         Ref.update(shellSnapshotReads, (count) => count + 1).pipe(
           Effect.andThen(Effect.die(new Error("pull request sync must not read the shell"))),
@@ -282,6 +297,7 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
     shellSnapshotReads,
     syncCommands,
     linkCommands,
+    settledThreads,
     reopenCommands,
     summaryCalls,
     stackCalls,
@@ -289,6 +305,66 @@ const makeHarness = Effect.fn("makePullRequestSyncHarness")(function* (options: 
     stateChanges,
     layer: PullRequestSyncReactor.layer.pipe(Layer.provide(layerDependencies)),
   };
+});
+
+describe("Merge and settle", () => {
+  const thread = makeThread("merge-target");
+  const input = {
+    projectId: PROJECT_ID,
+    repository: "owner/repository",
+    number: 7,
+    action: "merge",
+    settleThreadId: thread.id,
+    replyWithSummary: true,
+  } as const;
+
+  it.effect("settles only the selected thread once the host confirms the merge", () =>
+    Effect.gen(function* () {
+      const merged = makeSummary(input, { state: "merged" });
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([thread, makeThread("another-thread")]),
+        runAction: () => Effect.succeed(merged),
+      });
+
+      yield* Effect.gen(function* () {
+        const reactor = yield* PullRequestSyncReactor.PullRequestSyncReactor;
+        assert.deepEqual(yield* reactor.mergeAndSettle(input), merged);
+        assert.deepEqual(yield* Ref.get(fixture.settledThreads), [thread.id]);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
+
+  it.effect("preserves the host's merge refusal and leaves the thread active", () =>
+    Effect.gen(function* () {
+      const refusal = new PullRequestOperationError({ operation: "merge", detail: "Head moved" });
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([thread]),
+        runAction: () => Effect.fail(refusal),
+      });
+
+      yield* Effect.gen(function* () {
+        const reactor = yield* PullRequestSyncReactor.PullRequestSyncReactor;
+        assert.strictEqual(yield* Effect.flip(reactor.mergeAndSettle(input)), refusal);
+        assert.deepEqual(yield* Ref.get(fixture.settledThreads), []);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
+
+  it.effect("does not settle when a host accepts the merge request but leaves it open", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeHarness({
+        snapshot: makeSnapshot([thread]),
+        runAction: () => Effect.succeed(makeSummary(input, { state: "open" })),
+      });
+
+      yield* Effect.gen(function* () {
+        const reactor = yield* PullRequestSyncReactor.PullRequestSyncReactor;
+        const failure = yield* Effect.flip(reactor.mergeAndSettle(input));
+        assert.include(failure.message, "The thread wasn't settled");
+        assert.deepEqual(yield* Ref.get(fixture.settledThreads), []);
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  );
 });
 
 type Harness = Effect.Success<ReturnType<typeof makeHarness>>;

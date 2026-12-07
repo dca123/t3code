@@ -1,7 +1,9 @@
 import {
   CommandId,
   isOrchestrationV2WorkActive,
+  PullRequestOperationError,
   type OrchestrationV2TurnItem,
+  type PullRequestActionInput,
   type PullRequestSummary,
   type ThreadId,
   type ThreadPullRequestKey,
@@ -28,10 +30,11 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -489,6 +492,9 @@ export class PullRequestSyncReactor extends Context.Service<
   {
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
     readonly drain: Effect.Effect<void>;
+    readonly mergeAndSettle: (
+      input: PullRequestActionInput & { readonly settleThreadId: ThreadId },
+    ) => Effect.Effect<PullRequestSummary | undefined, PullRequestService.PullRequestError>;
     /** Forces reread on the next sweep, including terminal snapshots; rate-limited hosts wait until the pause ends. */
     readonly requestSync: (key: ThreadPullRequestKey) => Effect.Effect<void>;
   }
@@ -501,6 +507,63 @@ export const make = Effect.gen(function* () {
   const pullRequests = yield* PullRequestService.PullRequestService;
   const git = yield* GitManager.GitManager;
   const random = yield* SecureRandom.SecureRandom;
+  const scope = yield* Scope.Scope;
+
+  const mergeAndSettle: PullRequestSyncReactor["Service"]["mergeAndSettle"] = Effect.fn(
+    "PullRequestSyncReactor.mergeAndSettle",
+  )(
+    function* (input) {
+      if (input.action !== "merge" || input.stackNumber !== undefined) {
+        return yield* new PullRequestOperationError({
+          operation: "mergeAndSettle",
+          detail: "Merge and settle is only available for a single change request.",
+        });
+      }
+      const thread = yield* engine.getThreadShell(input.settleThreadId).pipe(
+        Effect.mapError(
+          () =>
+            new PullRequestOperationError({
+              operation: "mergeAndSettle",
+              detail: "Couldn't read the thread. Reopen it before trying again.",
+            }),
+        ),
+      );
+      if (thread === null || thread.archivedAt !== null) {
+        return yield* new PullRequestOperationError({
+          operation: "mergeAndSettle",
+          detail:
+            "This thread is no longer available to settle. Use Merge if you only want to merge the change request.",
+        });
+      }
+      const merged = yield* pullRequests.runAction({ ...input, replyWithSummary: true });
+      if (merged === undefined || merged.state !== "merged") {
+        return yield* new PullRequestOperationError({
+          operation: "mergeAndSettle",
+          detail:
+            "The host hasn't confirmed the merge. The thread wasn't settled. Check the change request before trying again.",
+        });
+      }
+      const uuid = yield* random.uuidV4();
+      yield* engine
+        .dispatch({
+          type: "thread.settle",
+          commandId: CommandId.make(`server:merge-and-settle:${uuid}`),
+          threadId: thread.id,
+        })
+        .pipe(
+          Effect.mapError(
+            () =>
+              new PullRequestOperationError({
+                operation: "mergeAndSettle",
+                detail:
+                  "The change request merged, but the thread wasn't settled. Settle it from the thread menu.",
+              }),
+          ),
+        );
+      return input.replyWithSummary === true ? merged : undefined;
+    },
+    (operation) => operation.pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join)),
+  );
 
   const lastSyncedAt = new Map<string, number>();
   const requested = new Set<string>();
@@ -1044,7 +1107,12 @@ export const make = Effect.gen(function* () {
       return worker.enqueue("requested");
     });
 
-  return { start, drain: worker.drain, requestSync } satisfies PullRequestSyncReactor["Service"];
+  return {
+    start,
+    drain: worker.drain,
+    requestSync,
+    mergeAndSettle,
+  } satisfies PullRequestSyncReactor["Service"];
 });
 
 export const layer = Layer.effect(PullRequestSyncReactor, make);

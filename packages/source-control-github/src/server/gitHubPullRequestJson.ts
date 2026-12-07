@@ -1072,6 +1072,7 @@ export function toPullRequestWatchFingerprint(
 
 export interface GitHubPullRequestCore extends GitHubPullRequestDetail {
   readonly mergeQueueRemoval?: PullRequestMergeQueueRemoval;
+  readonly mergeQueueEnabled?: boolean;
   readonly maintainerCanModify: boolean;
   readonly canEditMaintainerEdits: boolean;
   readonly mergeCommitSha?: string | null;
@@ -1095,6 +1096,7 @@ export function toPullRequestCore(result: PullRequestCore.Result): GitHubPullReq
   const contexts = nodesOf(pr.commits)[0]?.commit.statusCheckRollup?.contexts;
   const removal = nodesOf(pr.mergeQueueRemovals).at(-1);
   return {
+    ...(pr.isMergeQueueEnabled === undefined ? {} : { mergeQueueEnabled: pr.isMergeQueueEnabled }),
     ...(removal === undefined || !("id" in removal)
       ? {}
       : {

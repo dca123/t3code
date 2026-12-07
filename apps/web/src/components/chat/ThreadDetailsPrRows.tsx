@@ -1,6 +1,5 @@
 import { ThreadDetailsMoreButton } from "./ThreadDetailsControl";
 import type {
-  EnvironmentId,
   ProjectId,
   ScopedThreadRef,
   ThreadPullRequestLink,
@@ -37,7 +36,7 @@ import {
 import { ThreadDetailsPrRow } from "./ThreadDetailsPrRow";
 
 function ThreadDetailsPrLinkRow({
-  environmentId,
+  threadRef,
   projectId,
   link,
   onOpen,
@@ -45,7 +44,7 @@ function ThreadDetailsPrLinkRow({
   onStopWatching,
   composerTarget,
 }: {
-  environmentId: EnvironmentId;
+  threadRef: ScopedThreadRef;
   projectId: ProjectId | null;
   link: ThreadPullRequestLink;
   onOpen: (event: ReactMouseEvent<HTMLElement>) => void;
@@ -54,6 +53,7 @@ function ThreadDetailsPrLinkRow({
   composerTarget?: ComposerThreadTarget | undefined;
 }) {
   const m = useMessages();
+  const { environmentId } = threadRef;
   const projects = useProjects();
   const parsed = sourceControlClients.parseChangeRequestUrl(link.url)?.link;
   const project =
@@ -67,7 +67,7 @@ function ThreadDetailsPrLinkRow({
   const pr = linked?.pr ?? null;
   return (
     <ThreadDetailsPrRow
-      environmentId={environmentId}
+      threadRef={threadRef}
       pr={pr}
       number={link.number}
       reference={link}
@@ -90,7 +90,6 @@ function ThreadDetailsPrRows({
   onOpenLink,
   ...row
 }: ComponentProps<typeof ThreadDetailsPrRow> & {
-  threadRef: ScopedThreadRef;
   projectId: ProjectId | null;
   links: ReadonlyArray<ThreadPullRequestLink>;
   currentLink: ThreadPullRequestLink | null;
@@ -112,7 +111,9 @@ function ThreadDetailsPrRows({
               watching: false,
             },
           });
-  const currentRow = <ThreadDetailsPrRow {...row} onStopWatching={stopWatching(currentLink)} />;
+  const currentRow = (
+    <ThreadDetailsPrRow {...row} threadRef={threadRef} onStopWatching={stopWatching(currentLink)} />
+  );
   const rest =
     currentLink === null
       ? []
@@ -129,7 +130,7 @@ function ThreadDetailsPrRows({
           {rest.map((link) => (
             <ThreadDetailsPrLinkRow
               key={threadPullRequestKeyOf(link)}
-              environmentId={row.environmentId}
+              threadRef={threadRef}
               projectId={projectId}
               link={link}
               onOpen={(event) => onOpenLink(event, link.url)}
@@ -195,7 +196,7 @@ export function ThreadDetailsThreadPrRows({
       links={thread?.pullRequests ?? []}
       currentLink={currentLink}
       onOpenLink={openPrLink}
-      environmentId={threadRef.environmentId}
+
       pr={pr}
       number={number}
       reference={currentLink}

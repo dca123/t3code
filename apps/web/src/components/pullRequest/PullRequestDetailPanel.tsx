@@ -974,6 +974,7 @@ export function PullRequestDetailPanel({
     action: PullRequestAction,
     method?: PullRequestMergeMethod,
     updateMethod?: PullRequestUpdateMethod,
+    settleThreadId?: ScopedThreadRef["threadId"],
   ) => {
     onActed?.(action, "sent");
     const result = await runAction({
@@ -981,6 +982,7 @@ export function PullRequestDetailPanel({
       input: {
         ...reference,
         action,
+        ...(settleThreadId === undefined ? {} : { settleThreadId }),
         ...mergeHeadPin(action, shownHeadSha),
         ...(method ? { mergeMethod: method } : {}),
         ...(updateMethod ? { updateMethod } : {}),
@@ -996,7 +998,10 @@ export function PullRequestDetailPanel({
           : actionFailureHints(changeRequestTermKind(terminology))[action];
       toastManager.add({
         type: "error",
-        title: actionFailureLabels(changeRequestTermKind(terminology))[action],
+        title:
+          settleThreadId === undefined
+            ? actionFailureLabels(changeRequestTermKind(terminology))[action]
+            : gt`Couldn't merge and settle`,
         description: readableFailure(failure, hint),
       });
       // A refused merge usually means new commits, so show what the host has now.
@@ -1021,6 +1026,9 @@ export function PullRequestDetailPanel({
     }
     if (action === "delete-branch") {
       toastManager.add({ type: "success", title: m(msg("Branch deleted")) });
+    }
+    if (settleThreadId !== undefined) {
+      toastManager.add({ type: "success", title: gt`Merged and settled` });
     }
     if (pullRequestActionNeedsHostRefresh(action)) {
       void refreshFromHost();
@@ -1648,6 +1656,21 @@ export function PullRequestDetailPanel({
     !detail.isDraft &&
     !conflicting &&
     allowedMergeMethods.length > 1;
+  const mergeAndSettle =
+    threadRef !== null &&
+    threadRef.environmentId === environmentId &&
+    environmentConfigs.get(environmentId)?.environment.capabilities.pullRequestMergeAndSettle ===
+      true &&
+    canOperateThread &&
+    canWriteSourceControl &&
+    canMergeSinglePullRequest &&
+    (primaryAction === "merge" || showsMergeNow)
+      ? () => {
+          if (pendingAction !== null || detail?.mergeQueueEnabled === true) return;
+          setPendingAction("merge");
+          void finishAction("merge", selectedMergeMethod, undefined, threadRef.threadId);
+        }
+      : null;
   const statePresentation = detail
     ? resolvePullRequestState({ state: detail.state, isDraft: detail.isDraft }, resolve)
     : null;
@@ -1864,6 +1887,7 @@ export function PullRequestDetailPanel({
                 autoMergeArmed={autoMergeArmed}
                 showsDraftToggle={showsDraftToggle}
                 showsMergeNow={showsMergeNow}
+                mergeAndSettle={mergeAndSettle}
                 showsAutoMerge={showsAutoMerge}
                 showsMergeMethods={showsMergeMethods}
                 allowedMergeMethods={allowedMergeMethods}

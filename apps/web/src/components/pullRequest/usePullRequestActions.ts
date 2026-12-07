@@ -14,6 +14,7 @@ import type {
   PullRequestSummary,
   ScopedProjectRef,
   ScopedThreadRef,
+  ThreadId,
 } from "@t3tools/contracts";
 import { msg, select, plural, part } from "gt-react";
 import { useRef, useState } from "react";
@@ -261,7 +262,11 @@ export function usePullRequestActionRunner({
   const pendingAction = actionKey === null ? null : (pendingActions.get(actionKey) ?? null);
   const actionPending = pendingAction !== null;
 
-  const perform = async (action: PullRequestAction, method?: PullRequestMergeMethod) => {
+  const perform = async (
+    action: PullRequestAction,
+    method?: PullRequestMergeMethod,
+    settleThreadId?: ThreadId,
+  ) => {
     if (actionKey === null || reference === null || pendingRef.current.has(actionKey)) return;
     pendingRef.current.set(actionKey, action);
     setPendingActions(new Map(pendingRef.current));
@@ -270,6 +275,7 @@ export function usePullRequestActionRunner({
       input: {
         ...reference,
         action,
+        ...(settleThreadId === undefined ? {} : { settleThreadId }),
         ...mergeHeadPin(action, headSha),
         ...(method ? { mergeMethod: method } : resolveMergeMethod ? { resolveMergeMethod } : {}),
       },
@@ -279,7 +285,10 @@ export function usePullRequestActionRunner({
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: actionFailureLabels(changeRequestTermKind(terminology))[action],
+        title:
+          settleThreadId === undefined
+            ? actionFailureLabels(changeRequestTermKind(terminology))[action]
+            : m(msg("Couldn't merge and settle")),
         description: readableFailure(
           squashAtomCommandFailure(result),
           actionFailureHints(changeRequestTermKind(terminology))[action],
@@ -290,7 +299,10 @@ export function usePullRequestActionRunner({
     }
     toastManager.add({
       type: "success",
-      title: actionSuccessLabels(changeRequestTermKind(terminology))[action],
+      title:
+        settleThreadId === undefined
+          ? actionSuccessLabels(changeRequestTermKind(terminology))[action]
+          : m(msg("Merged and settled")),
     });
     onSuccess?.(action, result.value);
   };

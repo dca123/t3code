@@ -50,7 +50,11 @@ import {
 } from "../ui/menu";
 import { RefreshIcon } from "../ui/refresh-icon";
 import { toastManager } from "../ui/toast";
-import { ActOnEnvironmentPicker, type PerformPullRequestAction } from "./PullRequestDetailActions";
+import {
+  ActOnEnvironmentPicker,
+  MergeQueueSettleHint,
+  type PerformPullRequestAction,
+} from "./PullRequestDetailActions";
 import {
   PULL_REQUEST_MERGE_METHOD_LABELS,
   pullRequestActionMenuHasGroup,
@@ -95,6 +99,7 @@ export function PullRequestActionsMenu({
   autoMergeArmed,
   showsDraftToggle,
   showsMergeNow,
+  mergeAndSettle,
   showsAutoMerge,
   showsMergeMethods,
   allowedMergeMethods,
@@ -122,6 +127,7 @@ export function PullRequestActionsMenu({
     | "capabilities"
     | "viewerPermissions"
     | "maintainerCanModify"
+    | "mergeQueueEnabled"
   >;
   /** When the detail was last read; the detail itself keeps its older stamp across refreshes. */
   observedAt: number | undefined;
@@ -149,6 +155,7 @@ export function PullRequestActionsMenu({
   autoMergeArmed: boolean;
   showsDraftToggle: boolean;
   showsMergeNow: boolean;
+  mergeAndSettle: (() => void) | null;
   showsAutoMerge: boolean;
   showsMergeMethods: boolean;
   allowedMergeMethods: ReadonlyArray<PullRequestMergeMethod>;
@@ -407,6 +414,21 @@ export function PullRequestActionsMenu({
                 {inlineConfirm.isArmed("merge") ? gt`Confirm merge?` : gt`Merge now`}
               </MenuItem>
             ) : null}
+            {mergeAndSettle !== null ? (
+              <>
+                <MenuItem
+                  closeOnClick={inlineConfirm.isArmed("merge-and-settle")}
+                  disabled={actionPending || detail.mergeQueueEnabled === true}
+                  {...inlineConfirm.props("merge-and-settle", mergeAndSettle)}
+                >
+                  <PullRequestGlyph.merged className="size-3.5" />
+                  {inlineConfirm.isArmed("merge-and-settle")
+                    ? gt`Confirm merge and settle thread?`
+                    : gt`Merge and settle`}
+                </MenuItem>
+                {detail.mergeQueueEnabled === true ? <MergeQueueSettleHint /> : null}
+              </>
+            ) : null}
             {autoMergeArmed && can("disable-auto-merge") ? (
               <MenuItem disabled={actionPending} onClick={() => void perform("disable-auto-merge")}>
                 <PullRequestGlyph.merged className="size-3.5" />
@@ -434,7 +456,9 @@ export function PullRequestActionsMenu({
             ) : null}
             {showsMergeMethods ? (
               <>
-                {showsDraftToggle || showsMergeNow || showsAutoMerge ? <MenuSeparator /> : null}
+                {showsDraftToggle || showsMergeNow || mergeAndSettle !== null || showsAutoMerge ? (
+                  <MenuSeparator />
+                ) : null}
                 <MenuRadioGroup
                   value={selectedMergeMethod}
                   onValueChange={(method) => onSelectMergeMethod(method as PullRequestMergeMethod)}
@@ -457,7 +481,7 @@ export function PullRequestActionsMenu({
             ) : null}
             {pullRequestActionMenuHasGroup(
               showsDraftToggle,
-              showsAutoMerge || showsMergeNow,
+              showsAutoMerge || showsMergeNow || mergeAndSettle !== null,
               showsMergeMethods,
             ) ? (
               <MenuSeparator />

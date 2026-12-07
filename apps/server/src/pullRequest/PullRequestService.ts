@@ -2273,6 +2273,9 @@ export const make = Effect.gen(function* () {
             ...(changeRequest.mergeQueueRemoval === undefined
               ? {}
               : { mergeQueueRemoval: changeRequest.mergeQueueRemoval }),
+            ...(changeRequest.mergeQueueEnabled === undefined
+              ? {}
+              : { mergeQueueEnabled: changeRequest.mergeQueueEnabled }),
             ...(changeRequest.visibility === undefined
               ? {}
               : { visibility: changeRequest.visibility }),
@@ -2593,6 +2596,7 @@ export const make = Effect.gen(function* () {
                     host: project.host,
                     number: input.number,
                     action: input.action,
+                    ...(input.settleThreadId === undefined ? {} : { requireImmediateMerge: true }),
                     ...(removeAgentCreditsOnMerge ? { removeAgentCreditsOnMerge: true } : {}),
                     ...(input.stackNumber === undefined ? {} : { stackNumber: input.stackNumber }),
                     ...(input.expectedStackHeads === undefined
@@ -4807,6 +4811,7 @@ export const make = Effect.gen(function* () {
           number: input.number,
           mergedAt: confirmed.mergedAt ?? DateTime.formatIso(yield* DateTime.now),
         });
+        if (input.settleThreadId !== undefined) return confirmed;
       }
     }
     return input.replyWithSummary === true ? summary : undefined;

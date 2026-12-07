@@ -7,9 +7,16 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId, ProjectId, PullRequestRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  AuthSourceControlWriteScope,
+  type ProjectId,
+  type PullRequestRef,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import {
   ArrowUpRightIcon,
+  ChevronDownIcon,
   EyeIcon,
   EyeOffIcon,
   FileDiffIcon,
@@ -25,6 +32,7 @@ import { usePullRequestChecksRefresh } from "~/hooks/usePullRequestChecksRefresh
 import { cn } from "~/lib/utils";
 import { useServerConfigs } from "~/state/entities";
 import { pullRequestEnvironment } from "~/state/pullRequests";
+import { useEnvironmentScope } from "~/state/session";
 import { useUiStateStore } from "~/uiStateStore";
 import {
   useEnvironmentQueryIsNewer,
@@ -43,6 +51,7 @@ import {
   resolveThreadPanelPullRequestAction,
 } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestChecksPopover } from "../pullRequest/PullRequestChecksPopover";
+import { MergeQueueSettleHint } from "../pullRequest/PullRequestDetailActions";
 import {
   pullRequestChecksState,
   PullRequestCheckStatusIcon,
@@ -71,6 +80,8 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { ButtonGroup, ButtonGroupSeparator } from "../ui/group";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -86,7 +97,7 @@ const isSettledWithoutChecks = (result: AsyncResult.AsyncResult<unknown, unknown
   result._tag === "Success" && result.value === null;
 
 export function ThreadDetailsPrRow({
-  environmentId,
+  threadRef,
   pr,
   number,
   reference: linkedReference,
@@ -98,7 +109,7 @@ export function ThreadDetailsPrRow({
   onStopWatching,
   composerTarget,
 }: {
-  environmentId: EnvironmentId;
+  threadRef: ScopedThreadRef;
   pr: ThreadPr;
   number: number;
   reference?: Pick<PullRequestRef, "host" | "repository" | "number"> | null;
@@ -113,8 +124,15 @@ export function ThreadDetailsPrRow({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { environmentId, threadId } = threadRef;
   const serverConfigs = useServerConfigs();
   const supportsPullRequests = serverConfigs.get(environmentId) !== undefined;
+  const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const showMergeAndSettle =
+    canOperateThread &&
+    canWriteSourceControl &&
+    serverConfigs.get(environmentId)?.environment.capabilities.pullRequestMergeAndSettle === true;
   const repository = sourceControlClients.repositorySelector(project?.repositoryIdentity);
   const reference: PullRequestRef | null =
     supportsPullRequests && project !== null
@@ -186,15 +204,21 @@ export function ThreadDetailsPrRow({
     environmentId,
     (project?.id as ProjectId | undefined) ?? null,
   );
-  const [confirmingMerge, setConfirmingMerge] = useState(false);
+  const [mergeChoice, setMergeChoice] = useState<"merge" | "merge-and-settle" | null>(null);
+  const settlingOnMerge = mergeChoice === "merge-and-settle";
 
   const rowAction =
     pendingAction === "ready" || pendingAction === "merge"
       ? pendingAction
       : resolveThreadPanelPullRequestAction(detail);
-  if (confirmingMerge && rowAction !== "merge") {
-    setConfirmingMerge(false);
+  if (mergeChoice !== null && rowAction !== "merge") {
+    setMergeChoice(null);
   }
+  const queueRequired = detail?.mergeQueueEnabled === true;
+  const openMergeConfirmation = (choice: "merge" | "merge-and-settle") => {
+    setArmedMergeHead(detail?.headSha);
+    setMergeChoice(choice);
+  };
   const conflicting = isPullRequestConflicting(detail);
   const checksState = detail === null ? "none" : classifyPullRequestChecks(detail.checks);
   const checksRollup = detail === null ? null : pullRequestChecksState(detail.checks);
@@ -495,10 +519,7 @@ export function ThreadDetailsPrRow({
                     other: "merge",
                   },
                 )})`,
-                onClick: () => {
-                  setArmedMergeHead(detail?.headSha);
-                  setConfirmingMerge(true);
-                },
+                onClick: () => openMergeConfirmation("merge"),
               }
             : null;
 
@@ -569,6 +590,27 @@ export function ThreadDetailsPrRow({
   );
 
   const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
+  const trailingDisabled = actionPending || handoff !== null;
+  const trailingButton = trailingAction ? (
+    <SharedTooltipTrigger
+      render={
+        <ThreadDetailsControl
+          type="button"
+          variant="ghost"
+          size="sm"
+          part="meta"
+          data-slot="button"
+          tone={trailingAction.destructive ? "destructive" : "primary"}
+          disabled={trailingDisabled}
+          onClick={trailingAction.onClick}
+        />
+      }
+      label={trailingAction.tooltip}
+    >
+      {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
+      {trailingAction.suffix}
+    </SharedTooltipTrigger>
+  ) : null;
 
   return (
     <>
@@ -589,25 +631,32 @@ export function ThreadDetailsPrRow({
             ) : null}
             {watchControl("icon")}
             <span className="flex-1" />
-            {trailingAction ? (
-              <SharedTooltipTrigger
-                render={
-                  <ThreadDetailsControl
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    part="meta"
-                    tone={trailingAction.destructive ? "destructive" : "primary"}
-                    disabled={actionPending || handoff !== null}
-                    onClick={trailingAction.onClick}
-                  />
-                }
-                label={trailingAction.tooltip}
-              >
-                {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
-                {trailingAction.suffix}
-              </SharedTooltipTrigger>
-            ) : null}
+            {rowAction === "merge" && showMergeAndSettle ? (
+              <ButtonGroup>
+                {trailingButton}
+                <ButtonGroupSeparator className="h-3 self-center" />
+                <Menu>
+                  <MenuTrigger
+                    aria-label={gt`Merge options`}
+                    disabled={trailingDisabled}
+                    render={<ThreadDetailsControl part="meta" tone="primary" />}
+                  >
+                    <ChevronDownIcon aria-hidden className="size-3" />
+                  </MenuTrigger>
+                  <MenuPopup align="end" width="content">
+                    <MenuItem
+                      disabled={queueRequired}
+                      onClick={() => openMergeConfirmation("merge-and-settle")}
+                    >
+                      <T>Merge and settle</T>
+                    </MenuItem>
+                    {queueRequired ? <MergeQueueSettleHint /> : null}
+                  </MenuPopup>
+                </Menu>
+              </ButtonGroup>
+            ) : (
+              trailingButton
+            )}
           </div>
         </div>
       ) : watching ? (
@@ -620,18 +669,25 @@ export function ThreadDetailsPrRow({
         openRow(label, "row")
       )}
       {rowAction === "merge" ? (
-        <AlertDialog open={confirmingMerge} onOpenChange={(open) => setConfirmingMerge(open)}>
+        <AlertDialog
+          open={mergeChoice !== null}
+          onOpenChange={(open) => {
+            if (!open) setMergeChoice(null);
+          }}
+        >
           <AlertDialogPopup>
             <AlertDialogHeader>
               <AlertDialogTitle>
-                {gt`Merge ${select(
-                  { term },
-                  {
-                    mr: "merge request",
-                    cr: "change request",
-                    other: "pull request",
-                  },
-                )}?`}
+                {settlingOnMerge
+                  ? gt`Merge and settle?`
+                  : gt`Merge ${select(
+                      { term },
+                      {
+                        mr: "merge request",
+                        cr: "change request",
+                        other: "pull request",
+                      },
+                    )}?`}
               </AlertDialogTitle>
               <AlertDialogDescription>
                 {gt`This merges #${{ number }} using ${select(
@@ -644,6 +700,12 @@ export function ThreadDetailsPrRow({
                     other: "merge",
                   },
                 )}.`}
+                {settlingOnMerge ? (
+                  <>
+                    {" "}
+                    <T>The thread will settle after the merge succeeds.</T>
+                  </>
+                ) : null}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -652,13 +714,23 @@ export function ThreadDetailsPrRow({
               </AlertDialogClose>
               <Button
                 size="sm"
-                disabled={actionPending}
+                disabled={
+                  actionPending || (settlingOnMerge && (queueRequired || !showMergeAndSettle))
+                }
                 onClick={() => {
-                  setConfirmingMerge(false);
-                  void perform("merge", selectedMergeMethod);
+                  setMergeChoice(null);
+                  void perform(
+                    "merge",
+                    selectedMergeMethod,
+                    settlingOnMerge ? threadId : undefined,
+                  );
                 }}
               >
-                <T context="verb, merges a pull request">Merge</T>
+                {settlingOnMerge ? (
+                  <T>Merge and settle</T>
+                ) : (
+                  <T context="verb, merges a pull request">Merge</T>
+                )}
               </Button>
             </AlertDialogFooter>
           </AlertDialogPopup>

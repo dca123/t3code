@@ -23226,5 +23226,14 @@
   "8a7fde7c3ead39fc": "Guide de revue prêt",
   "6d7f7e9d1c304fbf": "Échec du guide de revue",
   "3c0251c48f1b09b1": "Ouvrir le guide",
-  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue"
+  "f105ebba00bd4f07": "Impossible de démarrer un guide de revue",
+  "1aa5cbd1d8ce8285": "Options de fusion",
+  "649d5cca87b693f5": "Fusionner et clore le fil ?",
+  "0aa71091bc889bdc": "Fusionner et clore le fil",
+  "919aca0ada7aab14": "Le fil sera clos une fois la fusion réussie.",
+  "84bbfda7e50031bb": "Confirmer la fusion et la clôture du fil ?",
+  "5c11ee0e6030b7cc": "Fusionner et clore le fil",
+  "fc876f16d4c144bd": "Cette pull request utilise une file d’attente de fusion. Clore le fil une fois la fusion terminée.",
+  "0a9f6e6d08b2e88f": "Impossible de fusionner et de clore le fil",
+  "e744c5711da0e394": "Fusion terminée et fil clos"
 }

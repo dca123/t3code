@@ -23190,5 +23190,14 @@
   "8a7fde7c3ead39fc": "Review-Leitfaden bereit",
   "6d7f7e9d1c304fbf": "Review-Leitfaden fehlgeschlagen",
   "3c0251c48f1b09b1": "Leitfaden öffnen",
-  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden"
+  "f105ebba00bd4f07": "Review-Leitfaden konnte nicht gestartet werden",
+  "1aa5cbd1d8ce8285": "Merge-Optionen",
+  "649d5cca87b693f5": "Mergen und Thread erledigen?",
+  "0aa71091bc889bdc": "Mergen und Thread erledigen",
+  "919aca0ada7aab14": "Der Thread wird nach dem erfolgreichen Merge erledigt.",
+  "84bbfda7e50031bb": "Merge und Erledigen des Threads bestätigen?",
+  "5c11ee0e6030b7cc": "Mergen und Thread erledigen",
+  "fc876f16d4c144bd": "Dieser Pull Request nutzt eine Merge-Warteschlange. Erledige den Thread nach dem Merge.",
+  "0a9f6e6d08b2e88f": "Merge und Erledigen des Threads fehlgeschlagen",
+  "e744c5711da0e394": "Gemergt und Thread erledigt"
 }

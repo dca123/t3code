@@ -145,6 +145,15 @@ export function clientRpcRequiredScopes(
     if (payload.mode === "worktree" && payload.threadId !== undefined)
       return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
   }
+  if (
+    method === WS_METHODS.pullRequestsRunAction &&
+    typeof input === "object" &&
+    input !== null &&
+    "settleThreadId" in input &&
+    input.settleThreadId !== undefined
+  ) {
+    return [AuthSourceControlWriteScope, AuthOrchestrationOperateScope];
+  }
   if (method === WS_METHODS.gitRunStackedAction && input !== undefined) {
     const payload = decodeStackedAction(input);
     if (

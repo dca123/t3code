@@ -3808,7 +3808,12 @@ export const layerWsRpc = (
         [WS_METHODS.pullRequestsSetFilesViewed]: (input) =>
           withPullRequestViewer(input, pullRequests.setFilesViewed(input)),
         [WS_METHODS.pullRequestsRunAction]: (input) =>
-          withPullRequestViewer(input, pullRequests.runAction(input)).pipe(
+          withPullRequestViewer(
+            input,
+            input.settleThreadId === undefined
+              ? pullRequests.runAction(input)
+              : pullRequestSync.mergeAndSettle({ ...input, settleThreadId: input.settleThreadId }),
+          ).pipe(
             Effect.tap(() =>
               resolvePullRequestSyncKey(input).pipe(
                 Effect.flatMap((key) =>

@@ -1,3 +1,4 @@
+import "~/index.css";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   EnvironmentId,
@@ -10,11 +11,13 @@ import {
 import { DraftId } from "~/composerDraftStore";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   issuesSupported: false,
   isDraft: false,
   headSha: "shown-head",
+  mergeQueueEnabled: false,
   status: "success" as PullRequestCheck["status"],
   extraStatus: null as PullRequestCheck["status"] | null,
   mergeMethods: ["merge"] as Array<"merge" | "squash" | "rebase">,
@@ -40,12 +43,24 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
     new Map([
       [
         EnvironmentId.make("environment"),
-        { environment: { capabilities: { pullRequests: true, issues: state.issuesSupported } } },
+        {
+          environment: {
+            capabilities: {
+              pullRequests: true,
+              pullRequestMergeAndSettle: true,
+              issues: state.issuesSupported,
+            },
+          },
+        },
       ],
     ])) as never,
   useProjects: (() => state.projects) as never,
   useQuietThreadShell: ((ref: unknown) =>
     ref === null ? null : { branch: null, pullRequests: state.pullRequests }) as never,
+}));
+vi.mock(import("~/state/session"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironmentScope: () => true,
 }));
 vi.mock(import("~/state/issues"), () => ({ useLinkedIssueDetail: () => null }));
 
@@ -59,6 +74,7 @@ const queryData = () => ({
   isDraft: state.isDraft,
   headSha: state.headSha,
   mergeability: "mergeable",
+  mergeQueueEnabled: state.mergeQueueEnabled,
   headBranch: "feature",
   baseBranch: "main",
   changedFiles: 1,
@@ -182,7 +198,7 @@ it("merges with the last selected merge method", async () => {
     act(async () => {
       await screen.rerender(
         <ThreadDetailsPrRow
-          environmentId={EnvironmentId.make("environment")}
+          threadRef={threadRef}
           pr={null}
           number={1}
           status={null}
@@ -217,6 +233,68 @@ it("merges with the last selected merge method", async () => {
   );
 });
 
+it("confirms Merge and settle separately without changing the default Merge action", async () => {
+  await using screen = await setup();
+  await screen.rerender(
+    <ThreadDetailsPrRow
+      threadRef={threadRef}
+      pr={null}
+      number={1}
+      status={null}
+      project={repositoryProject}
+      label="Test PR"
+      onOpen={vi.fn()}
+      composerTarget={threadRef}
+    />,
+  );
+
+  const openMergeOptions = () => page.getByRole("button", { name: "Merge options" }).click();
+  const settleItem = page.getByRole("menuitem", { name: "Merge and settle" });
+  const dialog = page.getByRole("alertdialog");
+  await openMergeOptions();
+  await settleItem.click();
+  await expect.element(dialog.getByText(/The thread will settle/)).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  await expect.element(dialog.getByRole("button", { name: "Merge", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(state.perform).not.toHaveBeenCalled();
+
+  await openMergeOptions();
+  await settleItem.click();
+  await dialog.getByRole("button", { name: "Merge and settle" }).click();
+  expect(state.perform).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      input: expect.objectContaining({
+        action: "merge",
+        settleThreadId: threadRef.threadId,
+        expectedHeadSha: "shown-head",
+      }),
+    }),
+  );
+});
+
+it("disables Merge and settle for a merge queue without disabling plain Merge", async () => {
+  await using screen = await setup();
+  state.mergeQueueEnabled = true;
+  await screen.rerender(
+    <ThreadDetailsPrRow
+      threadRef={threadRef}
+      pr={null}
+      number={1}
+      status={null}
+      project={repositoryProject}
+      label="Test PR"
+      onOpen={vi.fn()}
+    />,
+  );
+  const merge = page.getByRole("button", { name: "Merge", exact: true });
+  await expect.element(merge).toBeEnabled();
+  await page.getByRole("button", { name: "Merge options" }).click();
+  await expect.element(page.getByRole("menuitem", { name: "Merge and settle" })).toBeDisabled();
+});
+
 async function setup() {
   state.perform.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
   state.checkoutError = null;
@@ -230,6 +308,7 @@ async function setup() {
 
   state.issuesSupported = false;
   state.headSha = "shown-head";
+  state.mergeQueueEnabled = false;
   state.isDraft = false;
   state.status = "success";
   state.extraStatus = null;
@@ -249,7 +328,7 @@ it("adds the failing checks to a given composer instead of opening a new thread"
   await act(async () => {
     await screen.rerender(
       <ThreadDetailsPrRow
-        environmentId={EnvironmentId.make("environment")}
+        threadRef={threadRef}
         pr={null}
         number={1}
         status={null}

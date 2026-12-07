@@ -1819,6 +1819,22 @@ layer("GitHubPullRequestApi.layer", (it) => {
       }),
   );
 
+  it.effect("refuses an immediate merge rather than adding the pull request to the queue", () =>
+    Effect.gen(function* () {
+      route(["query PullRequestActionState", actionState({ isMergeQueueEnabled: true })]);
+      const api = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const refusal = yield* Effect.flip(
+        api.runPullRequestAction({
+          ...pullRequestInput,
+          action: "merge",
+          requireImmediateMerge: true,
+        }),
+      );
+      expect(refusal._tag).toBe("GitHubImmediateMergeUnavailableError");
+      expect(mockedExecute).toHaveBeenCalledTimes(1);
+    }),
+  );
+
   it.effect.each([
     {
       description: "base-only write",

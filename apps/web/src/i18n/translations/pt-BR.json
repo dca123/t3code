@@ -23131,5 +23131,14 @@
   "8a7fde7c3ead39fc": "Guia de revisão pronto",
   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
   "3c0251c48f1b09b1": "Abrir guia",
-  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão"
+  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
+  "1aa5cbd1d8ce8285": "Opções de merge",
+  "649d5cca87b693f5": "Mesclar e concluir a thread?",
+  "0aa71091bc889bdc": "Mesclar e concluir a thread",
+  "919aca0ada7aab14": "A thread será concluída quando o merge terminar com sucesso.",
+  "84bbfda7e50031bb": "Confirmar o merge e a conclusão da thread?",
+  "5c11ee0e6030b7cc": "Mesclar e concluir a thread",
+  "fc876f16d4c144bd": "Este pull request usa uma fila de merge. Conclua a thread após o merge.",
+  "0a9f6e6d08b2e88f": "Não foi possível mesclar e concluir a thread",
+  "e744c5711da0e394": "Merge feito e thread concluída"
 }
