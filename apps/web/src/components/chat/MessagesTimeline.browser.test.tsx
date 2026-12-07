@@ -1092,6 +1092,29 @@ const CITATION_REQUEST = {
 } satisfies NonNullable<TimelineProps["citationRequest"]>;
 
 describe("MessagesTimeline citations", () => {
+  it("starts a comment with plain text pasted over a selected reply", async () => {
+    const reply = "This passage needs a closer look";
+    const comment = "What does this imply?\nCan we test it?";
+    const cite = vi.fn(() => true);
+    await using screen = await renderTimeline([message(reply, { role: "assistant" }, "reply")], {
+      onCiteAssistantText: cite,
+    });
+    await userEvent.tripleClick(screen.getByText(reply));
+    await expect.element(page.getByRole("toolbar", { name: "Annotate selection" })).toBeVisible();
+
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", comment);
+    const paste = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+    (document.activeElement ?? document.body).dispatchEvent(paste);
+
+    expect(cite).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ text: reply, comment }),
+      expect.anything(),
+      "comment",
+    );
+    expect(paste.defaultPrevented).toBe(true);
+  });
+
   it("starts a comment when typing over a selected side-chat reply", async () => {
     const reply = "The side chat owns this answer";
     const cite = vi.fn(() => true);

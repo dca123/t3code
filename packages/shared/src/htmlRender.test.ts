@@ -31,6 +31,11 @@ describe("HTML page annotation messages", () => {
     expect(readHtmlRenderAnnotationEvent(notification(selection))).toEqual(selection);
   });
 
+  it("accepts plain text to prefill a comment on an acknowledged selection", () => {
+    const paste = { kind: "paste", gesture: 2, text: "What changed?\nCan we test it?" };
+    expect(readHtmlRenderAnnotationEvent(notification(paste))).toEqual(paste);
+  });
+
   it.each([
     { ...selection, selector: { ...selector, end: 13 } },
     { ...selection, selector: { ...selector, text: "x".repeat(8_001), end: 8_005 } },
@@ -38,6 +43,7 @@ describe("HTML page annotation messages", () => {
     { ...selection, rect: [0, Infinity, 50, 18] },
     { ...selection, rect: [10, 30, 0, 18] },
     { kind: "key", gesture: 2, key: "Enter" },
+    { kind: "paste", gesture: 2, text: "x".repeat(8_001) },
     { kind: "highlight", index: -1, revision: 2, rect: selection.rect },
   ])("rejects invalid or oversized annotation payloads (%#)", (params) => {
     expect(readHtmlRenderAnnotationEvent(notification(params))).toBeUndefined();

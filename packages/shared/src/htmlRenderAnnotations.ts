@@ -1,5 +1,6 @@
 import {
   ASSISTANT_CITATION_CONTEXT_LENGTH,
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   NonNegativeInt,
   type AssistantCitation,
@@ -38,6 +39,11 @@ const Notification = Schema.Union([
   }),
   Schema.Struct({ kind: Schema.Literal("dismiss") }),
   Schema.Struct({ kind: Schema.Literal("highlight"), index: Offset, revision: Offset, rect: Rect }),
+  Schema.Struct({
+    kind: Schema.Literal("paste"),
+    gesture: Offset,
+    text: Schema.String.check(Schema.isMaxLength(ASSISTANT_CITATION_MAX_COMMENT_LENGTH)),
+  }).check(Schema.makeFilter(({ text }) => text.trim() !== "")),
   Schema.Struct({
     kind: Schema.Literal("key"),
     gesture: Offset,
@@ -292,6 +298,15 @@ export const HTML_RENDER_ANNOTATIONS_SCRIPT = String.raw`
     event.preventDefault();
     focusingToolbar = event.key === "Tab";
     post({ kind: "key", key: event.key, gesture: active });
+  });
+  window.addEventListener("paste", (event) => {
+    if (!event.isTrusted || event.defaultPrevented || active === null || acknowledged !== active ||
+        getSelection()?.isCollapsed !== false || editable(event) || !event.clipboardData ||
+        event.clipboardData.files.length) return;
+    const text = event.clipboardData.getData("text/plain").slice(0, ${ASSISTANT_CITATION_MAX_COMMENT_LENGTH});
+    if (!text.trim()) return;
+    event.preventDefault();
+    post({ kind: "paste", text, gesture: active });
   });
   window.addEventListener("scroll", () => { if (!held) dismiss(); }, true);
   window.addEventListener("resize", dismiss);

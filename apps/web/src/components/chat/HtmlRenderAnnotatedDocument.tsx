@@ -137,6 +137,10 @@ export function HtmlRenderAnnotatedDocument({
       select(null);
       return;
     }
+    if (event.kind === "paste") {
+      if (liveSelection.current?.gesture === event.gesture) cite("comment", event.text);
+      return;
+    }
     if (event.kind === "key") {
       if (liveSelection.current?.gesture !== event.gesture) return;
       if (event.key === "Escape") dismiss();

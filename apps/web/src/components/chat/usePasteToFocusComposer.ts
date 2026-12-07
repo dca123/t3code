@@ -16,7 +16,7 @@ export function usePasteToFocusComposer(
   composerRef: ComposerHandleRef,
 ) {
   const pasteAsTextShortcutUntilRef = useRef(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches window keydown and paste capture listeners that route stray pastes into the composer
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- routes stray pastes after selection comments have had a chance to handle them
   useEffect(() => {
     if (!activeThreadId) return;
     const keyHandler = (event: KeyboardEvent) => {
@@ -42,10 +42,10 @@ export function usePasteToFocusComposer(
       }
     };
     window.addEventListener("keydown", keyHandler, true);
-    window.addEventListener("paste", handler, true);
+    window.addEventListener("paste", handler);
     return () => {
       window.removeEventListener("keydown", keyHandler, true);
-      window.removeEventListener("paste", handler, true);
+      window.removeEventListener("paste", handler);
     };
   }, [activeThreadId, composerRef]);
 }

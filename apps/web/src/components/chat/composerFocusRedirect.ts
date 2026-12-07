@@ -126,3 +126,18 @@ export function pasteTextToFocusComposer(event: ClipboardEvent): string | null {
   const text = event.clipboardData.getData("text/plain");
   return text.length > 0 ? text : null;
 }
+
+export function selectionInputIsEditable(event: Event): boolean {
+  return (
+    eventPathContainsSelector(event, TYPE_TO_FOCUS_EDITABLE_SELECTOR) ||
+    (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable)
+  );
+}
+
+export function selectionCommentPaste(event: ClipboardEvent): string | null {
+  if (event.defaultPrevented || selectionInputIsEditable(event)) return null;
+  const clipboard = event.clipboardData;
+  if (!clipboard || clipboard.files.length > 0) return null;
+  const text = clipboard.getData("text/plain");
+  return text.trim() ? text : null;
+}

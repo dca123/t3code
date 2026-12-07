@@ -1,5 +1,6 @@
 import {
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
+  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   MessageId,
   type AssistantCitation,
   type ScopedThreadRef,
@@ -31,6 +32,7 @@ import {
 import { Button } from "../ui/button";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import { selectionCommentCharacter } from "./assistantDraftCitations";
+import { selectionCommentPaste, selectionInputIsEditable } from "./composerFocusRedirect";
 
 export function AssistantSelectionToolbar({
   viewport,
@@ -81,14 +83,16 @@ export function AssistantSelectionToolbar({
       dismiss();
       return;
     }
-    const target = event.target;
-    const editable =
-      target instanceof Element &&
-      target.closest(
-        'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
-      ) !== null;
-    const character = selectionCommentCharacter(event, editable);
+    const character = selectionCommentCharacter(event, selectionInputIsEditable(event));
     if (character !== null && cite("comment", character)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+  const onSelectionPaste = useEffectEvent((event: ClipboardEvent) => {
+    if (!selection || window.getSelection()?.isCollapsed !== false) return;
+    const text = selectionCommentPaste(event);
+    if (text !== null && cite("comment", text.slice(0, ASSISTANT_CITATION_MAX_COMMENT_LENGTH))) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -222,9 +226,12 @@ export function AssistantSelectionToolbar({
       action.focus({ preventScroll: true });
     };
     document.addEventListener("keydown", focusActions, true);
+    const paste = (event: ClipboardEvent) => onSelectionPaste(event);
+    document.addEventListener("paste", paste, true);
     document.addEventListener("selectionchange", actions.selectionChanged);
     return () => {
       document.removeEventListener("keydown", focusActions, true);
+      document.removeEventListener("paste", paste, true);
       document.removeEventListener("selectionchange", actions.selectionChanged);
       actions.dispose();
       actionsRef.current = null;
