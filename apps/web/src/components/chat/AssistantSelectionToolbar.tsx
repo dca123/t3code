@@ -29,7 +29,7 @@ import {
   type SelectionActionPoint,
 } from "~/lib/selectionActions";
 import { Button } from "../ui/button";
-import { BackgroundThreadContext } from "./backgroundThread";
+import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import { selectionCommentCharacter } from "./assistantDraftCitations";
 
 export function AssistantSelectionToolbar({
@@ -59,6 +59,7 @@ export function AssistantSelectionToolbar({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
+  const hiddenThread = use(HiddenThreadContext);
   const dismiss = () => {
     actionsRef.current?.cancel();
     setSelection(null);
@@ -95,7 +96,7 @@ export function AssistantSelectionToolbar({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange and keydown to track text selections in the viewport
   useEffect(() => {
-    if (!viewport) return;
+    if (!viewport || hiddenThread) return;
     const clear = () => setSelection(null);
     const update = (pointer: SelectionActionPoint | null, extending: boolean) => {
       const nativeSelection = window.getSelection();
@@ -201,6 +202,7 @@ export function AssistantSelectionToolbar({
       onSelectionKey(event);
       const toolbar = toolbarRef.current;
       if (
+        backgroundThread ||
         event.key !== "Tab" ||
         event.shiftKey ||
         event.altKey ||
@@ -219,8 +221,7 @@ export function AssistantSelectionToolbar({
       event.stopPropagation();
       action.focus({ preventScroll: true });
     };
-    // Tab belongs to the foreground chat; a background timeline only follows its selection.
-    if (!backgroundThread) document.addEventListener("keydown", focusActions, true);
+    document.addEventListener("keydown", focusActions, true);
     document.addEventListener("selectionchange", actions.selectionChanged);
     return () => {
       document.removeEventListener("keydown", focusActions, true);
@@ -228,9 +229,9 @@ export function AssistantSelectionToolbar({
       actions.dispose();
       actionsRef.current = null;
     };
-  }, [backgroundThread, threadRef, viewport]);
+  }, [backgroundThread, hiddenThread, threadRef, viewport]);
 
-  if (!selection) return null;
+  if (!selection || hiddenThread) return null;
   const { messageId } = selection.citation;
   const readable = readFromHere?.canRead(messageId) === true;
   const read = () => {
@@ -270,7 +271,6 @@ export function AssistantSelectionActions({
   onDismiss: () => void;
   portal: HTMLElement;
 }) {
-  const backgroundThread = use(BackgroundThreadContext);
   const gt = useGT();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clamps the toolbar inside the window before paint
   useLayoutEffect(() => {
@@ -288,7 +288,7 @@ export function AssistantSelectionActions({
       ref={toolbarRef}
       role="toolbar"
       aria-label={gt`Annotate selection`}
-      data-assistant-selection-toolbar={backgroundThread ? undefined : "true"}
+      data-assistant-selection-toolbar="true"
       className="fixed z-50 flex max-w-[calc(100vw-1rem)] gap-1 rounded-md border border-border bg-popover p-1 shadow-md"
 
       onPointerDown={(event) => event.preventDefault()}
