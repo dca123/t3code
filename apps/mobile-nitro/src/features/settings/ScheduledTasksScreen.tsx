@@ -57,7 +57,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { copyText, pickDate, showAlert } from "../../ui/uikit.ts";
 import { openModelPickerForDraft, RUNTIME_MODE_CHOICES } from "../modelPicker/ModelPicker.tsx";
 import { buildModelOptions, findModelOption } from "../modelPicker/modelOptions.ts";
-import { ActionRow, Note, SettingsPage, Switch, TextBlock } from "./controls.tsx";
+import { ActionRow, Note, SettingsPage, Switch, TextBlock, ToggleRow } from "./controls.tsx";
 import { EllipsisMenu } from "./EllipsisMenu.tsx";
 import { type SettingsTarget, settingsTargetsAtom } from "./EnvironmentPicker.tsx";
 import {
@@ -1144,9 +1144,9 @@ function ScheduledTaskEditor(props: {
             ) : null}
           </>
         ) : draft.schedule.mode === "cron" ? (
-          <Caption key="cron">
-            {draft.schedule.cron?.expression} · {draft.schedule.cron?.timeZone}
-          </Caption>
+          draft.schedule.cron === null ? null : (
+            <Caption key="cron">{`${draft.schedule.cron.expression} (${draft.schedule.cron.timeZone})`}</Caption>
+          )
         ) : webhookDenial !== undefined && draft.enabled ? (
           <Caption key="webhook-denied">
             {m(
@@ -1161,6 +1161,13 @@ function ScheduledTaskEditor(props: {
               task={task}
               signatureConfigured={draft.schedule.signature !== null}
               disabled={disabled}
+            />
+            <ToggleRow
+              key="fire-once"
+              title={m(msg`Run only once`)}
+              value={draft.schedule.fireOnce}
+              disabled={disabled}
+              onChange={(fireOnce) => updateSchedule({ fireOnce })}
             />
             <Hairline key="max-age-separator" />
             <FormField

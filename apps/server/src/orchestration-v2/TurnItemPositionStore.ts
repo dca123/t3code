@@ -71,7 +71,7 @@ export const layer: Layer.Layer<TurnItemPositionStoreV2, never, SqlClient.SqlCli
           LIMIT 1
         `;
           const current = existing[0]?.ordinal;
-          if (current !== undefined && (keepExisting || runId === null)) return current;
+          if (current !== undefined && placement === "thread_tail") return current;
           const tail =
             placement === "thread_tail"
               ? yield* sql<{ readonly ordinal: number | null }>`

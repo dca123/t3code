@@ -7,7 +7,6 @@ import {
   ORCHESTRATION_V2_WS_METHODS,
   WS_METHODS,
   type EnvironmentId,
-  type OrchestrationV2Command,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
@@ -31,7 +30,6 @@ import {
 import { waitForTitleRegenerationOutcome } from "./threadTitleRegeneration.ts";
 import {
   type InterruptThreadTurnInput,
-  type ForkThreadFromRunInput,
   type UpdateThreadMetadataInput,
   archiveThread,
   closeGuestShare,
@@ -42,6 +40,7 @@ import {
   editQueuedRun,
   interruptThreadTurn,
   forkSideChat,
+  forkThreadFromRun,
   markThreadUnread,
   mergeThreadBack,
   promoteQueuedRun,
@@ -148,20 +147,6 @@ export function createThreadEnvironmentAtoms<R, E>(
     key: ({ environmentId, input }: { environmentId: string; input: { threadId: string } }) =>
       JSON.stringify([environmentId, input.threadId]),
   };
-  const dispatchFork = createEnvironmentRpcCommand<
-    SecureRandom.SecureRandom | R,
-    E,
-    typeof ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
-    Extract<OrchestrationV2Command, { type: "thread.fork" }>
-  >(runtime, {
-    label: "environment-data:commands:thread:fork-from-run",
-    tag: ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
-    scheduler,
-    concurrency: {
-      mode: "serial",
-      key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId]),
-    },
-  });
   const loadEarlierHistory = Effect.fn("ThreadCommands.loadEarlierHistory")(function* (
     input: LoadEarlierThreadHistoryInput,
   ) {
@@ -492,28 +477,15 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
-    forkFromRun: {
-      label: dispatchFork.label,
-      permissionAtom: (environmentId: EnvironmentId) =>
-        dispatchFork.permissionAtom(environmentId, { type: "thread.fork" }),
-      run: (
-        registry: AtomRegistry.AtomRegistry,
-        { environmentId, input }: { environmentId: EnvironmentId; input: ForkThreadFromRunInput },
-      ) =>
-        dispatchFork.run(registry, {
-          environmentId,
-          input: {
-            type: "thread.fork",
-            commandId: input.commandId ?? CommandId.make(`fork:${input.targetThreadId}`),
-            createdBy: "user",
-            creationSource: input.creationSource ?? "web",
-            sourceThreadId: input.sourceThreadId,
-            targetThreadId: input.targetThreadId,
-            sourcePoint: { type: "run", runId: input.runId },
-            ...(input.title === undefined ? {} : { title: input.title }),
-          },
-        }),
-    },
+    forkFromRun: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:fork-from-run",
+      execute: forkThreadFromRun,
+      scheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId]),
+      },
+    }),
     forkSideChat: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:fork-side-chat",
       execute: forkSideChat,

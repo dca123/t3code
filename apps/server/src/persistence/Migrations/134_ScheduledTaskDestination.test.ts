@@ -52,6 +52,13 @@ it.effect.each([
     `;
       if (head === 119) {
         yield* destinationMigration;
+        yield* sql`DROP INDEX orchestration_v2_projection_messages_deferred_command_idx`;
+        yield* sql`
+          CREATE INDEX orchestration_v2_projection_messages_deferred_command_idx
+          ON orchestration_v2_projection_messages(thread_id, created_at, message_id)
+          WHERE role = 'user' AND trim(json_extract(payload_json, '$.text'), ' ') GLOB '/*'
+        `;
+
         yield* sql`
           INSERT INTO effect_sql_migrations (migration_id, name)
           VALUES (120, 'ScheduledTaskDestination')
@@ -79,6 +86,14 @@ it.effect.each([
         migrationManifest,
       );
       assert.deepEqual(yield* runMigrations(), []);
+      assert.lengthOf(
+        yield* sql`
+          SELECT 1 FROM sqlite_master
+          WHERE name = 'orchestration_v2_projection_messages_deferred_command_idx'
+            AND instr(sql, 'json_valid(payload_json)') > 0
+        `,
+        1,
+      );
       assert.deepEqual(
         yield* sql`SELECT entry FROM thread_voice_call_frames`,
         legacyVoice ? [{ entry: '{"text":"kept"}' }] : [],

@@ -26,6 +26,8 @@ export type ScheduleDraft = {
   readonly weekdays: ReadonlyArray<number>;
   readonly intervalMinutes: string;
   readonly signature: ScheduledTaskWebhookSignature | null;
+  readonly fireOnce: boolean;
+  readonly savedFireOnce: boolean;
   readonly maxDeliveryAgeMinutes: string;
   readonly replayKey: string;
   readonly coalesceKey: string;
@@ -43,6 +45,8 @@ export const DEFAULT_SCHEDULE: ScheduleDraft = {
   weekdays: [1, 2, 3, 4, 5],
   intervalMinutes: "15",
   signature: null,
+  fireOnce: false,
+  savedFireOnce: false,
   maxDeliveryAgeMinutes: "",
   replayKey: "",
   coalesceKey: "",
@@ -76,6 +80,8 @@ export function scheduleDraftForTask(task: Pick<ScheduledTask, "schedule">): Sch
         ...DEFAULT_SCHEDULE,
         mode: "webhook",
         signature: task.schedule.signature,
+        fireOnce: task.schedule.fireOnce === true,
+        savedFireOnce: task.schedule.fireOnce === true,
         replayKey: task.schedule.dedupe?.replayKey ?? "",
         coalesceKey: task.schedule.dedupe?.coalesceKey ?? "",
         coalesceWindowSeconds:
@@ -120,6 +126,7 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSche
     // No secret is sent, so the server keeps the stored one.
     return {
       type: "webhook",
+      ...(draft.fireOnce !== draft.savedFireOnce ? { fireOnce: draft.fireOnce } : {}),
       signature:
         draft.signature === null
           ? null
@@ -234,7 +241,9 @@ export function describeSchedule(
   resolve: MessageResolver,
   locale: string,
 ): string {
-  if (task.schedule.type === "webhook") return resolve(msg("On webhook"));
+  if (task.schedule.type === "webhook") {
+    return task.schedule.fireOnce ? resolve(msg`On webhook, once`) : resolve(msg`On webhook`);
+  }
   if (task.schedule.type === "once") {
     const runAt = new Date(task.schedule.runAt);
     return resolve(
