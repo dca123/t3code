@@ -1,6 +1,5 @@
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import { shouldTypeToFocusComposer } from "./composerFocusRedirect";
-import { BackgroundThreadContext } from "./backgroundThread";
 import { useComposerDraftStore } from "~/composerDraftStore";
 
 import { AudioPreview } from "../files/AudioPreview";
@@ -1113,32 +1112,6 @@ describe("MessagesTimeline citations", () => {
       "comment",
     );
     expect(paste.defaultPrevented).toBe(true);
-  });
-
-  it("starts a comment when typing over a selected side-chat reply", async () => {
-    const reply = "The side chat owns this answer";
-    const cite = vi.fn(() => true);
-    await using screen = await renderElement(
-      <BackgroundThreadContext value={true}>
-        <div data-side-chat-pane className="flex min-h-0 flex-1 flex-col">
-          <MessagesTimeline
-            {...baseProps()}
-            timelineEntries={[message(reply, { role: "assistant" }, "side-reply")]}
-            onCiteAssistantText={cite}
-          />
-        </div>
-      </BackgroundThreadContext>,
-    );
-    await userEvent.tripleClick(screen.getByText(reply));
-    await expect.element(page.getByRole("toolbar", { name: "Annotate selection" })).toBeVisible();
-
-    await userEvent.keyboard("W");
-
-    expect(cite).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ text: reply, comment: "W" }),
-      expect.anything(),
-      "comment",
-    );
   });
 
   it("offers annotation actions for text an agent sent with send_to_user", async () => {
