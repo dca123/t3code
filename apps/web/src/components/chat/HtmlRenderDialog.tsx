@@ -43,10 +43,11 @@ export function HtmlRenderDialog(props: {
   // at every level, and the frame is as tall as the page so only the card scrolls.
   const height = htmlRenderFrameHeight(props.htmlRender, width / zoom, contentHeight);
   const documentProps = {
+    frameRef: previewRef,
     src: props.src,
     title,
     threadRef: props.threadRef,
-    className: "block size-full",
+    className: "block size-full outline-none",
     onContentHeight: setContentHeight,
   };
   return (
