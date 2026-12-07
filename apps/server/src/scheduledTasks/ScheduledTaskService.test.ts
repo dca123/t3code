@@ -980,7 +980,6 @@ it.effect("a launch that fails because the project is gone records that reason",
         },
         runtimeMode: "full-access",
         interactionMode: "default",
-        threadMode: "new_thread",
       } as const);
       const { task } = yield* service.runNow({ id });
 

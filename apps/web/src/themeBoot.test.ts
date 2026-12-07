@@ -18,6 +18,7 @@ import {
 } from "./themePalette";
 
 const THEME_STORAGE_KEY = "t3code:theme";
+const DEFAULT_DARK_COLORS = getThemeColorsForMode(T3_CHAT_THEME, "dark")!;
 
 const bootScript = (() => {
   const match = indexHtml.match(/<script>([\s\S]*?)<\/script>/);
@@ -298,11 +299,11 @@ describe("index.html boot script", () => {
     });
 
     expect(boot.themeId).toBe("partial");
-    expect(boot.bootVariables["--boot-background"]).toBe(getDefaultThemeColors("dark").canvas);
+    expect(boot.bootVariables["--boot-background"]).toBe(DEFAULT_DARK_COLORS.canvas);
     expect(boot.bootVariables["--boot-foreground"]).toBe("#fffaff");
-    expect(boot.bootVariables["--boot-accent"]).toBe(getDefaultThemeColors("dark").accent);
-    expect(boot.backgroundColor).toBe(DEFAULT_DARK_CHROME);
-    expect(boot.metaContent).toBe(DEFAULT_DARK_CHROME);
+    expect(boot.bootVariables["--boot-accent"]).toBe(DEFAULT_DARK_COLORS.accent);
+    expect(boot.backgroundColor).toBe(DEFAULT_DARK_COLORS.chrome);
+    expect(boot.metaContent).toBe(DEFAULT_DARK_COLORS.chrome);
   });
 
   it("follows the OS appearance when storage is unavailable", () => {

@@ -11220,9 +11220,7 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
         enabled: true,
         schedule: { type: "interval", everyMs: 60_000 },
         projectId: SCRATCH_PROJECT_ID,
-        threadId,
-        workspaceStrategy: { type: "root" },
-        modelSelection,
+        destination: { type: "existing_thread", threadId, session: "continue" },
         runtimeMode: "full-access",
         interactionMode: "default",
         createdBy: "user",
@@ -11236,7 +11234,11 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
       assert.equal(shell?.projectId, newProjectId);
       assert.isNull(shell?.worktreePath);
       const saved = (yield* tasks.list()).tasks.find((candidate) => candidate.id === task.id);
-      assert.equal(saved?.threadId, threadId);
+      assert.deepEqual(saved?.destination, {
+        type: "existing_thread",
+        threadId,
+        session: "continue",
+      });
       assert.equal(saved?.projectId, newProjectId);
 
       yield* orchestrator.dispatch({

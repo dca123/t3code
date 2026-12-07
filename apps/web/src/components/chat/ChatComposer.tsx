@@ -34,6 +34,7 @@ import type {
   ChatAttachment as ContractChatAttachment,
   ChatFileAttachment,
   EnvironmentId,
+  MessageId,
   ModelSelection,
   ProjectId,
   PreviewAnnotationPayload,

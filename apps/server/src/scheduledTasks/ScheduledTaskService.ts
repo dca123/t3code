@@ -505,7 +505,10 @@ export const layer = Layer.effect(
     // since stopped being a repository, still carry a worktree strategy. Selected tracked
     // repositories get worktrees whether or not the project folder is a repository.
     const resolveWorkspaceStrategy = Effect.fn("ScheduledTaskService.resolveWorkspaceStrategy")(
-      function* (projectId: ProjectId, strategy: ScheduledTask["workspaceStrategy"]) {
+      function* (
+        projectId: ProjectId,
+        strategy: Extract<ScheduledTaskDestination, { type: "new_thread" }>["workspaceStrategy"],
+      ) {
         return strategy.type === "worktree" &&
           ((yield* managedFolders.isScratchProject(projectId)) ||
             ((strategy.repositories ?? []).length === 0 &&

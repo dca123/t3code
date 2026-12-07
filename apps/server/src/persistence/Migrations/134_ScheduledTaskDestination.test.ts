@@ -81,8 +81,8 @@ it.effect.each([
       const ledger = yield* sql<{ migration_id: number; name: string }>`
         SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id
       `;
-      assert.deepEqual(
-        ledger.map(({ migration_id, name }) => [migration_id, name]),
+      assert.deepStrictEqual(
+        ledger.map(({ migration_id, name }) => [migration_id, name] as const),
         migrationManifest,
       );
       assert.deepEqual(yield* runMigrations(), []);
