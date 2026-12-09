@@ -1145,7 +1145,7 @@ it.effect.each([
         assert.match(stored?.lastRunError ?? "", /Work laptop/);
         assert.deepEqual(stored?.destination, {
           ...input.destination,
-          threadId: move.retarget ? "thread:here" : "thread:moved",
+          threadId: ThreadId.make(move.retarget ? "thread:here" : "thread:moved"),
         });
         assert.equal(stored?.enabled, move.enabled);
         assert.equal(stored?.nextRunAt === null, !move.enabled);
