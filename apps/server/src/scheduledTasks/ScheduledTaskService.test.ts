@@ -1123,7 +1123,7 @@ it.effect.each([
           destination: {
             type: "existing_thread",
             threadId: ThreadId.make("thread:moved"),
-            session: "same_session",
+            session: "continue",
           },
           runtimeMode: "full-access",
           interactionMode: "default",
