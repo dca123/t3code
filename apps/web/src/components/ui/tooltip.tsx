@@ -1,4 +1,3 @@
-import { useThreadPortalContainer } from "~/threadAppearanceContext";
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import {
   createContext,
@@ -12,6 +11,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
+import { usePortalContainer } from "./portal-container";
 
 // Base UI's default, restated because a padding object zeroes the sides it omits.
 const COLLISION_PADDING = 5;
@@ -169,9 +169,8 @@ function TooltipPopup({
   /** Move to a new anchor at once rather than sliding from the previous one. */
   instantPosition?: boolean;
 }) {
-  const portal = useThreadPortalContainer();
   return (
-    <TooltipPrimitive.Portal container={portal}>
+    <TooltipPrimitive.Portal container={usePortalContainer()}>
       <TooltipPositioner
         align={align}
         anchor={anchor}

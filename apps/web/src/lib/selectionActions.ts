@@ -2,6 +2,13 @@ export type SelectionActionPoint = { x: number; y: number };
 
 export const SELECTION_MULTI_CLICK_INTERVAL_MS = 500;
 const SELECTION_SCROLL_SETTLE_MS = 150;
+const SELECTION_TOOLBAR_GAP = 6;
+const SELECTION_TOOLBAR_MARGIN = 8;
+
+type SelectionToolbarSpace = {
+  bounds: SelectionRect;
+  viewport: { width: number; height: number };
+};
 
 export function resolveSelectionActionPosition(options: {
   bounds: { left: number; top: number; width: number; height: number };
@@ -23,6 +30,38 @@ export function resolveSelectionActionPosition(options: {
       8,
       Math.min(Math.max(bounds.top, preferred.y), bounds.top + bounds.height, viewport.height - 8),
     ),
+  };
+}
+
+/** The widest a selection toolbar can be inside the visible part of `bounds`. */
+export function resolveSelectionToolbarMaxWidth({ bounds, viewport }: SelectionToolbarSpace) {
+  const width = Math.min(bounds.right, viewport.width) - Math.max(bounds.left, 0);
+  return Math.max(0, width - 2 * SELECTION_TOOLBAR_MARGIN);
+}
+
+/**
+ * Places a selection toolbar above the selection at `anchorLeft`, an edge that stays put
+ * whichever way the selection was dragged and wherever its lines end. The toolbar goes below
+ * the selection when there is no room above, and stays inside `bounds` and the window.
+ */
+export function resolveSelectionToolbarPosition(
+  options: SelectionToolbarSpace & {
+    selection: { top: number; bottom: number };
+    anchorLeft: number;
+    size: { width: number; height: number };
+  },
+) {
+  const { bounds, selection, anchorLeft, size, viewport } = options;
+  const minLeft = Math.max(bounds.left, 0) + SELECTION_TOOLBAR_MARGIN;
+  const maxLeft = Math.min(bounds.right, viewport.width) - SELECTION_TOOLBAR_MARGIN - size.width;
+  const minTop = Math.max(bounds.top, 0) + SELECTION_TOOLBAR_MARGIN;
+  const maxTop = Math.min(bounds.bottom, viewport.height) - SELECTION_TOOLBAR_MARGIN - size.height;
+  const above = Math.max(selection.top, bounds.top) - SELECTION_TOOLBAR_GAP - size.height;
+  const below = Math.min(selection.bottom, bounds.bottom) + SELECTION_TOOLBAR_GAP;
+  return {
+    x: Math.max(minLeft, Math.min(anchorLeft, maxLeft)),
+    // A selection that fills the viewport leaves room on neither side, so the toolbar pins to its top.
+    y: above >= minTop ? above : below <= maxTop ? below : minTop,
   };
 }
 
@@ -56,8 +95,7 @@ export function observeSelectionActions({
   restoreAfterScroll?: boolean;
   /**
    * Show double- and triple-click selections at once instead of waiting out the multi-click
-   * interval. Their pointer is withheld so the action anchors below the selection, clear of
-   * the spot where a following click lands.
+   * interval. The action must then sit clear of the spot where a following click lands.
    */
   immediateMultiClick?: boolean;
   /** `extending` is a further click of a double or triple click growing the shown selection. */
@@ -68,10 +106,10 @@ export function observeSelectionActions({
   const view = document.defaultView!;
   let pointerDown = false;
   let multiClick = false;
+  let pointer: SelectionActionPoint | null = null;
   let gestureActive = false;
   let dismissed = false;
   let restorable = false;
-  let pointer: SelectionActionPoint | null = null;
   let timer: number | null = null;
   let frame: number | null = null;
 
@@ -86,7 +124,6 @@ export function observeSelectionActions({
   const cancel = () => {
     cancelPending();
     pointerDown = gestureActive = false;
-    pointer = null;
     dismissed = true;
     restorable = false;
   };
@@ -122,6 +159,8 @@ export function observeSelectionActions({
     dismissed = true;
     restorable = false;
     pointer = null;
+    multiClick = false;
+    if (inside && event.pointerType !== "mouse") onDismiss("interaction");
     if (!inside && getActionElement?.()) onDismiss("cancel");
   };
   // Chromium's pointerdown has no click count, so mousedown decides whether this press starts
@@ -163,7 +202,6 @@ export function observeSelectionActions({
     } else if (!pointerDown) {
       cancelPending();
       gestureActive = false;
-      pointer = null;
       dismissed = false;
     }
   };
@@ -175,7 +213,6 @@ export function observeSelectionActions({
     cancelPending();
     // Autoscroll during a drag must not cancel that gesture's eventual release.
     if (!pointerDown) {
-      pointer = null;
       if (restoreAfterScroll && !dismissed && restorable) schedule(SELECTION_SCROLL_SETTLE_MS);
       else dismissed = true;
     }

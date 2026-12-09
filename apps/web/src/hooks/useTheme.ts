@@ -530,7 +530,7 @@ export function useRenderedAppearance() {
     getThemePreviewAppearance,
     () => null,
   );
-  return threadAppearance === null ? (previewAppearance ?? resolvedTheme) : "light";
+  return threadAppearance ? "light" : (previewAppearance ?? resolvedTheme);
 }
 
 export function setTheme(next: Theme): boolean {
@@ -682,7 +682,7 @@ export function useTheme() {
     refreshTheme,
     followSystem: snapshot.followSystem,
     appearanceMode: snapshot.appearanceMode,
-    resolvedTheme: threadAppearance === null ? resolvedTheme : "light",
+    resolvedTheme: threadAppearance ? "light" : resolvedTheme,
     themeHalves: snapshot.themeHalves,
   } as const;
 }

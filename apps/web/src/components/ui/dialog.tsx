@@ -12,7 +12,6 @@ import {
   useState,
 } from "react";
 import { cn } from "~/lib/utils";
-import { useThreadPortalContainer } from "~/threadAppearanceContext";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import { Button, type ButtonSize, type ButtonVariant } from "~/components/ui/button";
 import {
@@ -23,6 +22,7 @@ import {
   DIALOG_POPUP_CLASS,
 } from "~/components/ui/dialog-styles";
 import { ScrollArea } from "~/components/ui/scroll-area";
+import { usePortalContainer } from "./portal-container";
 
 const ControlledOpenContext = createContext<boolean | undefined>(undefined);
 
@@ -66,9 +66,8 @@ function useDialogActionInitialFocus() {
   return { popupRef, initialFocus };
 }
 
-function DialogPortal({ container, ...props }: DialogPrimitive.Portal.Props) {
-  const portal = useThreadPortalContainer();
-  return <DialogPrimitive.Portal container={container ?? portal} {...props} />;
+function DialogPortal(props: DialogPrimitive.Portal.Props) {
+  return <DialogPrimitive.Portal container={usePortalContainer()} {...props} />;
 }
 
 function DialogTrigger(props: DialogPrimitive.Trigger.Props) {

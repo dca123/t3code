@@ -10,16 +10,18 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import ChatView from "./ChatView";
+import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
-import { useTheme } from "../hooks/useTheme";
+import { PortalContainerContext } from "./ui/portal-container";
+import { useThreadLightPalette } from "../hooks/useThreadLightPalette";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { ThreadAppearanceContext } from "../threadAppearanceContext";
-import { useThreadLightMode } from "../threadLightMode";
-import { resolveThemeAppearance, resolveThemeHalf, threadLightPalette } from "../themePalette";
+
+import { useThreadPopout } from "../threadPopoutStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 
 import { environmentUnreachableAtom } from "../state/presentation";
@@ -99,16 +101,11 @@ export function ThreadRouteView({
     draftId === null ? null : store.getPromotedDraftRedirect(draftId),
   );
   const serverThreadRef = target.kind === "server" ? target.threadRef : null;
-  const lit = useThreadLightMode(serverThreadRef);
-  const { theme, themeHalves, resolvedTheme } = useTheme();
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
-  const lightScope =
-    lit &&
-    resolvedTheme === "dark" &&
-    resolveThemeAppearance(theme, false, false, "light", themeHalves) === "light"
-      ? threadLightPalette(resolveThemeHalf(theme, themeHalves, "light"))
-      : null;
+  const lightScope = useThreadLightPalette(serverThreadRef);
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
+  // One view per thread: its own window has the chat, so this one offers the way back.
+  const poppedOut = useThreadPopout(serverThreadRef) !== undefined;
   const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
@@ -263,6 +260,8 @@ export function ThreadRouteView({
   } else if (offShellBlocked) {
     // Before the shell bootstraps, a listed visible thread can still look off-shell.
     if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
+  } else if (poppedOut) {
+    view = <PoppedOutThreadState threadRef={target.threadRef} />;
   } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
     view = (
       <ChatView
@@ -275,17 +274,19 @@ export function ThreadRouteView({
   }
 
   return (
-    <ThreadAppearanceContext value={lightScope === null ? null : { portal }}>
-      <SidebarInset
-        {...lightScope}
-        className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
-        inert={background}
-      >
-        <BackgroundThreadContext value={background}>
-          <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
-        </BackgroundThreadContext>
-        {background ? null : redirect}
-      </SidebarInset>
+    <ThreadAppearanceContext value={lightScope !== null}>
+      <PortalContainerContext value={lightScope ? (portal ?? undefined) : undefined}>
+        <SidebarInset
+          {...lightScope}
+          className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
+          inert={background}
+        >
+          <BackgroundThreadContext value={background}>
+            <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
+          </BackgroundThreadContext>
+          {background ? null : redirect}
+        </SidebarInset>
+      </PortalContainerContext>
       {lightScope && createPortal(<div {...lightScope} ref={setPortal} />, document.body)}
     </ThreadAppearanceContext>
   );

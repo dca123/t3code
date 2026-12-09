@@ -17,6 +17,8 @@ The choice is remembered for that thread on this device. **Turn on light mode fo
 thread** in the command palette and **Cmd+Option+Shift+L** on macOS or **Ctrl+Alt+Shift+L** on
 Windows/Linux do the same.
 
+To replace the desktop interface with your own build or try live edits, see [Custom frontends on desktop](./custom-frontends.md).
+
 ## Composer context
 
 Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts.

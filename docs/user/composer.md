@@ -75,7 +75,8 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 ## Quote an assistant response
 
 On web and desktop, select text within one assistant response, expanded proposed plan, or HTML
-render and choose **Comment**. You can also start typing or paste plain text (including
+render and choose **Comment**. In a response or plan, **Cite** adds a quote without a comment.
+**Ask in side chat** opens a side-chat draft with the quote. You can also start typing or paste plain text (including
 dictation that pastes its transcript) to open a comment with that text. The thumbs-up and question buttons
 add "Looks good" and "Can you explain this?" with one click. Use `$` in a comment
 to choose a skill from the current provider.

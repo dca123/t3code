@@ -1,7 +1,3 @@
-import { createContext, useContext } from "react";
+import { createContext } from "react";
 
-export const ThreadAppearanceContext = createContext<{ portal: HTMLElement | null } | null>(null);
-
-export function useThreadPortalContainer() {
-  return useContext(ThreadAppearanceContext)?.portal ?? undefined;
-}
+export const ThreadAppearanceContext = createContext(false);

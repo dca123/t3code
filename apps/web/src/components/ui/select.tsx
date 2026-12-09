@@ -1,4 +1,3 @@
-import { useThreadPortalContainer } from "~/threadAppearanceContext";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useRender } from "@base-ui/react/use-render";
@@ -8,6 +7,7 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
+import { usePortalContainer } from "./portal-container";
 
 function Select<Value, Multiple extends boolean | undefined = false>(
   props: SelectPrimitive.Root.Props<Value, Multiple>,
@@ -126,9 +126,8 @@ function SelectPopup({
   matchTriggerWidth?: boolean;
   anchor?: SelectPrimitive.Positioner.Props["anchor"];
 }) {
-  const portal = useThreadPortalContainer();
   return (
-    <SelectPrimitive.Portal container={portal}>
+    <SelectPrimitive.Portal container={usePortalContainer()}>
       <OpenPopupRegistration />
       <SelectPrimitive.Positioner
         align={align}
