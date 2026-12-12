@@ -7,15 +7,9 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
 
-import { extractFile } from "@electron/asar";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { fromYaml } from "@t3tools/shared/schemaYaml";
-import * as Schema from "effect/Schema";
-
 const bundleId = "com.t3tools.t3code";
 const releaseLeafSHA256 = "C7AEA8D6F678AF940F4362A4DA84E58CC5FF8804B8AD76DF95234CA3E96DDDA2";
 const repoRoot = NodeURL.fileURLToPath(new URL("../../", import.meta.url));
-const parseYaml = Schema.decodeUnknownSync(fromYaml(Schema.Unknown));
 const feed = {
   provider: "github",
   owner: "dca123",
@@ -31,6 +25,64 @@ function requireThat(condition, message) {
 
 function output(command, args) {
   return NodeChildProcess.execFileSync(command, args, { encoding: "utf8" }).trim();
+}
+
+function readYaml(file) {
+  return JSON.parse(
+    output("/usr/bin/ruby", [
+      "-ryaml",
+      "-rjson",
+      "-e",
+      "puts JSON.generate(YAML.safe_load(File.read(ARGV.fetch(0))))",
+      file,
+    ]),
+  );
+}
+
+async function readAsarPackage(archive) {
+  const file = await NodeFSP.open(archive, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NOFOLLOW);
+  try {
+    const stats = await file.stat();
+    requireThat(stats.isFile(), "Expected a regular app.asar");
+    const read = async (size, offset) => {
+      requireThat(offset + size <= stats.size, "Truncated app.asar");
+      const buffer = Buffer.alloc(size);
+      const { bytesRead } = await file.read(buffer, 0, size, offset);
+      requireThat(bytesRead === size, "Truncated app.asar");
+      return buffer;
+    };
+    // ASAR stores a Chromium pickle for the header size, then a pickle containing a JSON index.
+    const prefix = await read(16, 0);
+    const headerSize = prefix.readUInt32LE(4);
+    const jsonSize = prefix.readUInt32LE(12);
+    requireThat(
+      prefix.readUInt32LE(0) === 4 &&
+        jsonSize > 0 &&
+        jsonSize <= 16 * 1024 ** 2 &&
+        headerSize === 8 + Math.ceil(jsonSize / 4) * 4 &&
+        prefix.readUInt32LE(8) === headerSize - 4,
+      "Invalid app.asar header",
+    );
+    const header = JSON.parse((await read(jsonSize, 16)).toString("utf8"));
+    const entry = header.files?.["package.json"];
+    requireThat(
+      entry &&
+        !entry.unpacked &&
+        !entry.link &&
+        typeof entry.offset === "string" &&
+        /^[0-9]+$/.test(entry.offset) &&
+        Number.isSafeInteger(Number(entry.offset)) &&
+        Number.isInteger(entry.size) &&
+        entry.size > 0 &&
+        entry.size <= 1024 ** 2,
+      "Expected a packed package.json in app.asar",
+    );
+    return JSON.parse(
+      (await read(entry.size, 8 + headerSize + Number(entry.offset))).toString("utf8"),
+    );
+  } finally {
+    await file.close();
+  }
 }
 
 async function hashFile(file, algorithm, encoding) {
@@ -104,16 +156,12 @@ async function verifyApp(app, version, commit) {
   requireThat(arch === "arm64", `Expected arm64 Mach-O, got ${arch}`);
 
   const resources = NodePath.join(contents, "Resources");
-  const bakedFeed = parseYaml(
-    await NodeFSP.readFile(NodePath.join(resources, "app-update.yml"), "utf8"),
-  );
+  const bakedFeed = readYaml(NodePath.join(resources, "app-update.yml"));
   requireThat(
     NodeUtil.isDeepStrictEqual(bakedFeed, feed),
     `Expected the stable ${repository} feed in app-update.yml`,
   );
-  const packaged = JSON.parse(
-    extractFile(NodePath.join(resources, "app.asar"), "package.json").toString("utf8"),
-  );
+  const packaged = await readAsarPackage(NodePath.join(resources, "app.asar"));
   requireThat(
     packaged.version === version && packaged.buildVersion === version,
     `Expected packaged versions ${version}, got ${packaged.version} and ${packaged.buildVersion}`,
@@ -147,33 +195,95 @@ async function verifySignature(app) {
   console.log(`Verified code signature: leaf SHA-256 ${releaseLeafSHA256}`);
 }
 
-async function verifyArchive(archive, verify) {
-  await inScratch(NodePath.join(NodeOS.tmpdir(), "fork-mac-app-"), async (scratch) => {
-    output("/usr/bin/ditto", ["-x", "-k", archive, scratch]);
-    const entries = await NodeFSP.readdir(scratch);
-    requireThat(
-      entries.length === 1 && entries[0].endsWith(".app"),
-      "ZIP must contain exactly one top-level .app bundle",
-    );
-    await verify(NodePath.join(scratch, entries[0]));
-  });
+async function extractApp(archive, dir) {
+  output("/usr/bin/ditto", ["-x", "-k", archive, dir]);
+  const entries = await NodeFSP.readdir(dir);
+  requireThat(
+    entries.length === 1 && entries[0].endsWith(".app"),
+    "ZIP must contain exactly one top-level .app bundle",
+  );
+  return NodePath.join(dir, entries[0]);
 }
 
-async function build(version, destination) {
-  const commit = NodeChildProcess.execFileSync("git", ["rev-parse", "HEAD"], {
+function checkedOutCommit() {
+  return NodeChildProcess.execFileSync("git", ["rev-parse", "HEAD"], {
     cwd: repoRoot,
     encoding: "utf8",
   }).trim();
-  checkCommit(commit);
+}
+
+function verifyWorkflowContext(commit) {
   if (process.env.GITHUB_ACTIONS === "true") {
     requireThat(
       process.env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
         process.env.GITHUB_REPOSITORY === repository &&
         process.env.GITHUB_REF === "refs/heads/main" &&
-        process.env.GITHUB_SHA === commit,
-      "GitHub builds require a manual dispatch from the fork's main at the checked-out commit",
+        process.env.GITHUB_SHA === commit &&
+        checkedOutCommit() === commit,
+      "GitHub jobs require a manual dispatch from the fork's main at the checked-out commit",
     );
   }
+}
+
+function unsignedZipName(version, commit) {
+  return `UNSIGNED-T3-Code-${version}-mac-arm64-${commit}.zip`;
+}
+
+async function verifyUnsignedApp(app, version, commit) {
+  await verifyApp(app, version, commit);
+  requireThat(
+    (await signingLeafSHA256(app)) === null,
+    "Expected an ad hoc app, not a certificate-signed app",
+  );
+  output("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--all-architectures", app]);
+}
+
+async function prepareHandoff(download, digest, version, commit, destination) {
+  verifyWorkflowContext(commit);
+  requireThat(/^[0-9a-f]{64}$/.test(digest), "Expected the unsigned job's artifact SHA-256");
+  const entries = await NodeFSP.readdir(download, { withFileTypes: true });
+  requireThat(entries.length === 1 && entries[0].isFile(), "Expected one downloaded artifact ZIP");
+  const artifact = NodePath.join(download, entries[0].name);
+  requireThat((await hashFile(artifact, "sha256", "hex")) === digest, "Artifact SHA-256 mismatch");
+
+  const name = unsignedZipName(version, commit);
+  const receipt = "SHA256SUMS";
+  requireThat(
+    NodeUtil.isDeepStrictEqual(output("/usr/bin/unzip", ["-Z1", artifact]).split("\n").sort(), [
+      receipt,
+      name,
+    ]),
+    "Unexpected artifact entries for this version and commit",
+  );
+  await inScratch(
+    NodePath.join(NodePath.dirname(destination), ".fork-mac-zip-"),
+    async (scratch) => {
+      const archive = NodePath.join(scratch, name);
+      const fd = await NodeFSP.open(archive, "wx", 0o600);
+      try {
+        NodeChildProcess.execFileSync("/usr/bin/unzip", ["-p", artifact, name], {
+          stdio: ["ignore", fd.fd, "inherit"],
+        });
+      } finally {
+        await fd.close();
+      }
+      const sum = await hashFile(archive, "sha256", "hex");
+      requireThat(
+        output("/usr/bin/unzip", ["-p", artifact, receipt]) === `${sum}  ${name}`,
+        "Unsigned app ZIP does not match SHA256SUMS",
+      );
+      await writeOutput(destination, async (staging) => {
+        await verifyUnsignedApp(await extractApp(archive, staging), version, commit);
+      });
+      console.log(`Verified artifact SHA-256 ${digest} and unsigned app ZIP SHA-256 ${sum}`);
+    },
+  );
+}
+
+async function build(version, destination) {
+  const commit = checkedOutCommit();
+  checkCommit(commit);
+  verifyWorkflowContext(commit);
 
   const buildEnv = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -183,6 +293,17 @@ async function build(version, destination) {
         ),
     ),
   );
+  // electron-builder appends these CI build numbers to CFBundleVersion when set.
+  for (const key of [
+    "BUILD_NUMBER",
+    "TRAVIS_BUILD_NUMBER",
+    "APPVEYOR_BUILD_NUMBER",
+    "CIRCLE_BUILD_NUM",
+    "BUILD_BUILDNUMBER",
+    "CI_PIPELINE_IID",
+  ]) {
+    delete buildEnv[key];
+  }
   Object.assign(buildEnv, {
     T3CODE_DESKTOP_UPDATE_REPOSITORY: repository,
     T3CODE_DESKTOP_SIGNED: "false",
@@ -209,14 +330,10 @@ async function build(version, destination) {
         { cwd: repoRoot, env: buildEnv, stdio: "inherit" },
       );
       const archive = NodePath.join(scratch, `T3-Code-${version}-arm64.zip`);
-      await verifyArchive(archive, async (app) => {
-        await verifyApp(app, version, commit);
-        requireThat(
-          (await signingLeafSHA256(app)) === null,
-          "Expected an ad hoc app, not a certificate-signed app",
-        );
+      await inScratch(NodePath.join(scratch, "app-"), async (unpacked) => {
+        await verifyUnsignedApp(await extractApp(archive, unpacked), version, commit);
       });
-      const name = `UNSIGNED-T3-Code-${version}-mac-arm64-${commit}.zip`;
+      const name = unsignedZipName(version, commit);
       const handoff = NodePath.join(staging, name);
       await NodeFSP.copyFile(archive, handoff);
       await NodeFSP.writeFile(
@@ -251,12 +368,13 @@ async function verifyRelease(dir, version, commit) {
     "Release directory must contain only the signed ZIP and latest-mac.yml",
   );
   const zip = NodePath.join(dir, name);
-  const manifest = parseYaml(await NodeFSP.readFile(NodePath.join(dir, "latest-mac.yml"), "utf8"));
+  const manifest = readYaml(NodePath.join(dir, "latest-mac.yml"));
   requireThat(
     NodeUtil.isDeepStrictEqual(manifest, await releaseManifest(zip, version)),
     "latest-mac.yml does not match the expected ZIP name, version, size and SHA-512",
   );
-  await verifyArchive(zip, async (app) => {
+  await inScratch(NodePath.join(NodeOS.tmpdir(), "fork-mac-app-"), async (scratch) => {
+    const app = await extractApp(zip, scratch);
     await verifyApp(app, version, commit);
     await verifySignature(app);
   });
@@ -281,14 +399,27 @@ async function packageSigned(app, version, commit, destination) {
 
 async function main([command, ...args]) {
   requireThat(
-    HostProcess.Platform.defaultValue() === "darwin" &&
-      HostProcess.Architecture.defaultValue() === "arm64",
+    // oxlint-disable-next-line t3code/no-global-process-runtime -- Signing runs without workspace dependencies.
+    NodeOS.platform() === "darwin" && NodeOS.arch() === "arm64",
     "Run with arm64 Node on macOS",
   );
   if (command === "build" && args.length === 2) {
     const [version, dir] = args;
     checkVersion(version);
     await build(version, NodePath.resolve(dir));
+    return;
+  }
+  if (command === "prepare-handoff" && args.length === 5) {
+    const [download, digest, version, commit, dir] = args;
+    checkVersion(version);
+    checkCommit(commit);
+    await prepareHandoff(
+      NodePath.resolve(download),
+      digest,
+      version,
+      commit,
+      NodePath.resolve(dir),
+    );
     return;
   }
   if (command === "package-signed" && args.length === 4) {
@@ -306,7 +437,7 @@ async function main([command, ...args]) {
     return;
   }
   throw new Error(
-    "Usage:\n  mac.mjs build <version> <new-handoff-dir>\n  mac.mjs package-signed <app> <version> <commit> <new-release-dir>\n  mac.mjs verify-release <release-dir> <version> <commit>",
+    "Usage:\n  mac.mjs build <version> <new-handoff-dir>\n  mac.mjs prepare-handoff <download-dir> <sha256> <version> <commit> <new-stage-dir>\n  mac.mjs package-signed <app> <version> <commit> <new-release-dir>\n  mac.mjs verify-release <release-dir> <version> <commit>",
   );
 }
 

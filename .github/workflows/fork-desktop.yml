@@ -8,14 +8,18 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   unsigned-mac:
-    if: github.repository == 'dca123/t3code' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'dca123/t3code' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
     runs-on: macos-26
     timeout-minutes: 45
+    outputs:
+      artifact-id: ${{ steps.handoff.outputs.artifact-id }}
+      artifact-digest: ${{ steps.handoff.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -37,9 +41,80 @@ jobs:
         run: node scripts/fork-distribution/mac.mjs build "$FORK_BUILD_VERSION" "$RUNNER_TEMP/fork-mac-handoff"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: handoff
         with:
-          name: unsigned-fork-mac-arm64-${{ github.sha }}
+          name: unsigned-fork-mac-arm64-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/fork-mac-handoff/
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  signed-mac:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'dca123/t3code' && github.ref == 'refs/heads/main'
+    needs: unsigned-mac
+    environment: fork-macos-signing
+    permissions:
+      contents: read
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Require the unsigned job's artifact ID and digest
+        shell: bash
+        env:
+          HANDOFF_ID: ${{ needs.unsigned-mac.outputs.artifact-id }}
+          HANDOFF_DIGEST: ${{ needs.unsigned-mac.outputs.artifact-digest }}
+        run: |
+          [[ "$HANDOFF_ID" =~ ^[1-9][0-9]*$ && "$HANDOFF_DIGEST" =~ ^[0-9a-f]{64}$ ]] || {
+            echo '::error::Missing or invalid unsigned job artifact ID or SHA-256'
+            exit 1
+          }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.unsigned-mac.outputs.artifact-id }}
+          path: ${{ runner.temp }}/fork-mac-download
+          skip-decompress: true
+          digest-mismatch: error
+
+      - name: Verify the handoff and stage the app
+        env:
+          HANDOFF_DIGEST: ${{ needs.unsigned-mac.outputs.artifact-digest }}
+          FORK_BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          node scripts/fork-distribution/mac.mjs prepare-handoff "$RUNNER_TEMP/fork-mac-download" \
+            "$HANDOFF_DIGEST" "$FORK_BUILD_VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/fork-mac-app"
+
+      - name: Sign the verified app with the pinned identity
+        env:
+          T3_FORK_SIGNING_P12_BASE64: ${{ secrets.T3_FORK_SIGNING_P12_BASE64 }}
+          T3_FORK_SIGNING_PASSWORD: ${{ secrets.T3_FORK_SIGNING_PASSWORD }}
+        run: /bin/bash scripts/fork-distribution/sign-handoff.sh "$RUNNER_TEMP/fork-mac-app"
+
+      - name: Package and verify the signed release files
+        env:
+          FORK_BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          node scripts/fork-distribution/mac.mjs package-signed "$RUNNER_TEMP/fork-mac-app/"*.app \
+            "$FORK_BUILD_VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/fork-mac-release"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-fork-mac-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fork-mac-release/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Remove signing credentials if signing was interrupted
+        if: always()
+        run: /bin/rm -rf -- "$RUNNER_TEMP/fork-mac-credentials"
