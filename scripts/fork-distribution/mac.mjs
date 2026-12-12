@@ -238,35 +238,44 @@ async function verifyUnsignedApp(app, version, commit) {
   output("/usr/bin/codesign", ["--verify", "--deep", "--strict", "--all-architectures", app]);
 }
 
+async function verifyArtifact(artifact, digest, names) {
+  requireThat(/^[0-9a-f]{64}$/.test(digest), "Expected the producing job's artifact SHA-256");
+  requireThat((await NodeFSP.lstat(artifact)).isFile(), "Expected a regular artifact ZIP");
+  requireThat((await hashFile(artifact, "sha256", "hex")) === digest, "Artifact SHA-256 mismatch");
+  requireThat(
+    NodeUtil.isDeepStrictEqual(
+      output("/usr/bin/unzip", ["-Z1", artifact]).split("\n").sort(),
+      names,
+    ),
+    "Unexpected artifact entries for this version and commit",
+  );
+}
+
+async function extractArtifactFile(artifact, name, dir) {
+  const file = NodePath.join(dir, name);
+  const fd = await NodeFSP.open(file, "wx", 0o600);
+  try {
+    NodeChildProcess.execFileSync("/usr/bin/unzip", ["-p", artifact, name], {
+      stdio: ["ignore", fd.fd, "inherit"],
+    });
+  } finally {
+    await fd.close();
+  }
+  return file;
+}
+
 async function prepareHandoff(download, digest, version, commit, destination) {
   verifyWorkflowContext(commit);
-  requireThat(/^[0-9a-f]{64}$/.test(digest), "Expected the unsigned job's artifact SHA-256");
   const entries = await NodeFSP.readdir(download, { withFileTypes: true });
   requireThat(entries.length === 1 && entries[0].isFile(), "Expected one downloaded artifact ZIP");
   const artifact = NodePath.join(download, entries[0].name);
-  requireThat((await hashFile(artifact, "sha256", "hex")) === digest, "Artifact SHA-256 mismatch");
-
   const name = unsignedZipName(version, commit);
   const receipt = "SHA256SUMS";
-  requireThat(
-    NodeUtil.isDeepStrictEqual(output("/usr/bin/unzip", ["-Z1", artifact]).split("\n").sort(), [
-      receipt,
-      name,
-    ]),
-    "Unexpected artifact entries for this version and commit",
-  );
+  await verifyArtifact(artifact, digest, [receipt, name]);
   await inScratch(
     NodePath.join(NodePath.dirname(destination), ".fork-mac-zip-"),
     async (scratch) => {
-      const archive = NodePath.join(scratch, name);
-      const fd = await NodeFSP.open(archive, "wx", 0o600);
-      try {
-        NodeChildProcess.execFileSync("/usr/bin/unzip", ["-p", artifact, name], {
-          stdio: ["ignore", fd.fd, "inherit"],
-        });
-      } finally {
-        await fd.close();
-      }
+      const archive = await extractArtifactFile(artifact, name, scratch);
       const sum = await hashFile(archive, "sha256", "hex");
       requireThat(
         output("/usr/bin/unzip", ["-p", artifact, receipt]) === `${sum}  ${name}`,
@@ -360,11 +369,24 @@ function releaseZipName(version) {
   return `T3-Code-${version}-mac-arm64.zip`;
 }
 
+function releaseNames(version) {
+  return [releaseZipName(version), "latest-mac.yml"];
+}
+
+async function prepareRelease(artifact, digest, version, commit, destination) {
+  verifyWorkflowContext(commit);
+  const names = releaseNames(version);
+  await verifyArtifact(artifact, digest, names);
+  await writeOutput(destination, async (dir) => {
+    for (const name of names) await extractArtifactFile(artifact, name, dir);
+  });
+}
+
 async function verifyRelease(dir, version, commit) {
   const entries = (await NodeFSP.readdir(dir)).sort();
   const name = releaseZipName(version);
   requireThat(
-    NodeUtil.isDeepStrictEqual(entries, [name, "latest-mac.yml"]),
+    NodeUtil.isDeepStrictEqual(entries, releaseNames(version)),
     "Release directory must contain only the signed ZIP and latest-mac.yml",
   );
   const zip = NodePath.join(dir, name);
@@ -429,15 +451,29 @@ async function main([command, ...args]) {
     await packageSigned(NodePath.resolve(app), version, commit, NodePath.resolve(dir));
     return;
   }
+  if (command === "prepare-release" && args.length === 5) {
+    const [artifact, digest, version, commit, dir] = args;
+    checkVersion(version);
+    checkCommit(commit);
+    await prepareRelease(
+      NodePath.resolve(artifact),
+      digest,
+      version,
+      commit,
+      NodePath.resolve(dir),
+    );
+    return;
+  }
   if (command === "verify-release" && args.length === 3) {
     const [dir, version, commit] = args;
     checkVersion(version);
     checkCommit(commit);
+    verifyWorkflowContext(commit);
     await verifyRelease(NodePath.resolve(dir), version, commit);
     return;
   }
   throw new Error(
-    "Usage:\n  mac.mjs build <version> <new-handoff-dir>\n  mac.mjs prepare-handoff <download-dir> <sha256> <version> <commit> <new-stage-dir>\n  mac.mjs package-signed <app> <version> <commit> <new-release-dir>\n  mac.mjs verify-release <release-dir> <version> <commit>",
+    "Usage:\n  mac.mjs build <version> <new-handoff-dir>\n  mac.mjs prepare-handoff <download-dir> <sha256> <version> <commit> <new-stage-dir>\n  mac.mjs package-signed <app> <version> <commit> <new-release-dir>\n  mac.mjs prepare-release <artifact-zip> <sha256> <version> <commit> <new-release-dir>\n  mac.mjs verify-release <release-dir> <version> <commit>",
   );
 }
 
