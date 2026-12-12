@@ -2997,7 +2997,7 @@ describe("PiAdapterV2", () => {
       agentResult: "Command did not report a normal exit",
     },
   ])(
-    "queues an awaited Pi command's exit in the same thread once (exit $exitCode)",
+    "wakes once and leaves the exited Pi command cleared on the next turn (PI-WAIT-1, exit $exitCode)",
     ({ exitCode, outcome, summary, agentResult }) =>
       Effect.gen(function* () {
         const fake = yield* makeFakePi;
@@ -3024,12 +3024,12 @@ describe("PiAdapterV2", () => {
         yield* fake.takeRequest("prompt");
         yield* fake.emit({ type: "agent_start" });
         const id = "d7d58d28-bc32-4e30-811f-9c8973adf35b";
-        const report = (update: object) =>
+        const report = (update: object, commandId = id) =>
           fake.emit({
             type: "extension_ui_request",
             method: "setWidget",
             widgetKey: "t3-command-wait",
-            widgetLines: [JSON.stringify({ id, ...update })],
+            widgetLines: [JSON.stringify({ id: commandId, ...update })],
           });
         yield* report({ title: "fixture tests", status: "running" });
         const waiting = yield* takeEvent(
@@ -3047,6 +3047,21 @@ describe("PiAdapterV2", () => {
             description: "fixture tests",
           },
         ]);
+        const liveId = "b4de9b9b-ae9a-4a2c-a22e-2cc892bc2fa2";
+        const liveTask = {
+          taskId: `pi-command:${liveId}`,
+          kind: "command",
+          awaited: true,
+          description: "fixture build",
+        } as const;
+        yield* report({ title: liveTask.description, status: "running" }, liveId);
+        yield* takeEvent(
+          (event) =>
+            event.type === "provider_thread.updated" &&
+            event.providerThread.pendingBackgroundTasks?.some(
+              (task) => task.taskId === liveTask.taskId,
+            ) === true,
+        );
         yield* fake.emit({ type: "agent_settled" });
         yield* takeEvent((event) => event.type === "turn.terminal");
         const finished = {
@@ -3071,10 +3086,8 @@ describe("PiAdapterV2", () => {
           detail: 'Command: ["node","--test"]\nDuration: 1.25 s\n\nOutput tail:\nfixture output',
         });
         const cleared = yield* takeEvent((event) => event.type === "provider_thread.updated");
-        assert.isTrue(
-          cleared.type === "provider_thread.updated" &&
-            cleared.providerThread.pendingBackgroundTasks?.length === 0,
-        );
+        if (cleared.type !== "provider_thread.updated") return assert.fail("Missing command exit");
+        assert.deepEqual(cleared.providerThread.pendingBackgroundTasks, [liveTask]);
         yield* report(finished);
         yield* fake.emit({
           type: "extension_ui_request",
@@ -3089,6 +3102,20 @@ describe("PiAdapterV2", () => {
               true,
         );
         assert.equal(yield* Queue.size(wakes), 0);
+
+        yield* startTurn(
+          runtime,
+          waiting.providerThread,
+          "default",
+          [],
+          wake.detail ?? "",
+          undefined,
+          2,
+        );
+        const resumed = yield* takeEvent((event) => event.type === "provider_thread.updated");
+        if (resumed.type !== "provider_thread.updated") return assert.fail("Missing wake turn");
+        assert.equal(resumed.providerThread.lastRunOrdinal, 2);
+        assert.deepEqual(resumed.providerThread.pendingBackgroundTasks, [liveTask]);
       }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 

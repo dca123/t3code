@@ -3757,6 +3757,8 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 state.providerThread = {
                   ...turnInput.providerThread,
                   nativeThreadRef: state.providerThread.nativeThreadRef,
+                  // A command can wake the next turn before its roster update commits.
+                  pendingBackgroundTasks: state.providerThread.pendingBackgroundTasks ?? [],
                 };
                 state.activeTurn = activeTurn;
                 activeTurn.adoptedWake = wake !== null && !continuation;
