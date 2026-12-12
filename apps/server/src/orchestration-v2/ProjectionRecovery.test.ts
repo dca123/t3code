@@ -21,7 +21,11 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
+
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -39,21 +43,23 @@ const layerTest = Layer.mergeAll(
   ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
   EffectOutbox.layer,
 ).pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
-const layerRecoveryTest = ProviderRuntimeRecovery.layer.pipe(
-  Layer.provideMerge(
-    EventSink.layer.pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(
-          EventStore.layer,
-          ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
-          EffectOutbox.layer,
-          IdAllocator.layer,
-        ).pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
+const makeLayerRecoveryTest = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
+  ProviderRuntimeRecovery.layer.pipe(
+    Layer.provideMerge(
+      EventSink.layer.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            EventStore.layer,
+            ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest)),
+            EffectOutbox.layer,
+            IdAllocator.layer,
+          ).pipe(Layer.provideMerge(database)),
+        ),
       ),
     ),
-  ),
-  Layer.provide(ServerSettings.layerTest()),
-);
+    Layer.provide(ServerSettings.layerTest()),
+  );
+const layerRecoveryTest = makeLayerRecoveryTest(SqlitePersistence.layerMemory);
 const providerInstanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId: providerInstanceId, model: "gpt-5.4" };
 const driver = ProviderDriverKind.make("codex");
@@ -1110,6 +1116,198 @@ it.effect.each([
       { kind: "subagent", label: "sleep 150 (subagent agent)", id: "agent" },
     ]);
   }).pipe(Effect.provide(layerRecoveryTest)),
+);
+
+it.effect.each([
+  { stop: "process loss", mixed: false },
+  { stop: "graceful shutdown", mixed: false },
+  { stop: "process loss", mixed: true },
+  { stop: "graceful shutdown", mixed: true },
+] as const)(
+  "recovers only Pi command waits without a reported exit after $stop (mixed: $mixed) (PI-RECOVERY-1)",
+  ({ stop, mixed }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "pi-wait-recovery-" });
+      const database = SqlitePersistence.layerFromPath(path.join(directory, "statev2.sqlite"));
+      const layer = makeLayerRecoveryTest(database);
+      const pi = ProviderDriverKind.make("pi");
+      const instanceId = ProviderInstanceId.make("pi-fixture");
+      const selection = { instanceId, model: "fixture-model" };
+      const providerThreadId = ProviderThreadId.make("provider-thread:pi-upgrade");
+      const sessionId = ProviderSessionId.make("session:pi-upgrade");
+      const exits = [
+        { id: "pi-command:00000000-0000-4000-8000-000000000001", code: 1, outcome: "failed" },
+        { id: "pi-command:00000000-0000-4000-8000-000000000002", code: 0, outcome: "completed" },
+        { id: "pi-command:00000000-0000-4000-8000-000000000003", code: null, outcome: "failed" },
+      ] as const;
+      const interrupted = mixed ? ["pi-command:00000000-0000-4000-8000-000000000004"] : [];
+      const taskIds = [...exits.map(({ id }) => id), ...interrupted];
+
+      const threadId = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const projections = yield* ProjectionStore.ProjectionStoreV2;
+          const now = yield* DateTime.now;
+          const threadId = yield* createThread("pi-upgrade", {
+            activeProviderThreadId: providerThreadId,
+            providerInstanceId: instanceId,
+            modelSelection: selection,
+          });
+          yield* projections.apply({
+            id: EventId.make("event:pi-upgrade:session"),
+            type: "provider-session.attached",
+            threadId,
+            driver: pi,
+            providerInstanceId: instanceId,
+            occurredAt: now,
+            payload: {
+              id: sessionId,
+              driver: pi,
+              providerInstanceId: instanceId,
+              status: "ready",
+              cwd: "/workspace",
+              model: selection.model,
+              capabilities: CodexProviderCapabilitiesV2,
+              createdAt: now,
+              updatedAt: now,
+              lastError: null,
+            },
+          });
+          const run = (ordinal: number) =>
+            createRun(threadId, "completed", {
+              providerThreadId,
+              providerInstanceId: instanceId,
+              modelSelection: selection,
+              ordinal,
+            });
+          const owner = yield* run(1);
+          const ids = yield* IdAllocator.IdAllocatorV2;
+          for (const [index, exit] of exits.entries()) {
+            const runId = yield* run(index + 2);
+            yield* projections.apply({
+              id: EventId.make(`event:${exit.id}:notice`),
+              type: "turn-item.updated",
+              threadId,
+              runId,
+              occurredAt: now,
+              payload: {
+                id: ids.derive.userTurnItem({ messageId: MessageId.make(`message:${exit.id}`) }),
+                threadId,
+                runId,
+                nodeId: null,
+                providerThreadId,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 1,
+                type: "notification",
+                status: "completed",
+                title: null,
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+                source: { kind: "command", exit: { title: "Fixture command", code: exit.code } },
+                outcome: exit.outcome,
+                summary: `Fixture command exit ${exit.code}`,
+              },
+            });
+          }
+          yield* projections.apply({
+            id: EventId.make("event:pi-upgrade:stale-roster"),
+            type: "provider-thread.updated",
+            threadId,
+            driver: pi,
+            providerInstanceId: instanceId,
+            occurredAt: now,
+            payload: {
+              id: providerThreadId,
+              appThreadId: threadId,
+              ownerNodeId: null,
+              driver: pi,
+              providerInstanceId: instanceId,
+              providerSessionId: sessionId,
+              nativeThreadRef: { driver: pi, nativeId: "pi-fixture-session", strength: "strong" },
+              nativeConversationHeadRef: null,
+              status: "idle",
+              firstRunOrdinal: 1,
+              lastRunOrdinal: 4,
+              handoffIds: [],
+              forkedFrom: null,
+              createdAt: now,
+              updatedAt: now,
+              pendingBackgroundTasks: taskIds.map((taskId) => ({
+                taskId,
+                description: "Fixture command",
+                kind: "command",
+                runId: owner,
+                awaited: true,
+              })),
+            },
+          });
+          const before = yield* projections.getThreadShell(threadId);
+          assert.deepEqual(
+            before?.pendingBackgroundTasks?.map((task) => task.taskId),
+            taskIds,
+          );
+          if (stop === "graceful shutdown") {
+            const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+            yield* recovery.prepareForShutdown;
+            yield* recovery.reconcile("shutdown");
+          }
+          return threadId;
+        }).pipe(Effect.provide(layer)),
+      );
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+          yield* recovery.recover;
+        }).pipe(Effect.provide(layer)),
+      );
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const projections = yield* ProjectionStore.ProjectionStoreV2;
+          const after = yield* projections.getThreadProjection(threadId);
+          const shell = yield* projections.getThreadShell(threadId);
+          assert.deepEqual(shell?.pendingBackgroundTasks, []);
+          assert.deepEqual(
+            after.providerThreads.map((thread) => [thread.id, thread.pendingBackgroundTasks]),
+            [[providerThreadId, []]],
+          );
+          assert.deepEqual(
+            after.runs.map((run) => run.status),
+            Array(4).fill("completed"),
+          );
+          assert.deepEqual(
+            after.turnItems.flatMap((item) =>
+              item.type === "notification" && item.source.kind === "command"
+                ? [[item.status, item.outcome, item.source.exit?.code]]
+                : [],
+            ),
+            exits.map(({ outcome, code }) => ["completed" as const, outcome, code]),
+          );
+          const sql = yield* SqlClient.SqlClient;
+          const queuedContinuations = yield* sql<{ readonly effect_id: string }>`
+            SELECT effect_id FROM orchestration_v2_effect_outbox
+            WHERE thread_id = ${threadId}
+              AND status = 'pending'
+              AND effect_id LIKE 'effect:restart-continuation:%'
+          `;
+          assert.deepEqual(
+            after.runs.flatMap(
+              (run) => run.restartCancelledBackgroundWork?.map((work) => work.id) ?? [],
+            ),
+            interrupted,
+          );
+          assert.deepEqual(
+            queuedContinuations,
+            mixed ? [{ effect_id: `effect:restart-continuation:run:${threadId}:4` }] : [],
+          );
+        }).pipe(Effect.provide(layer)),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("wakes a settled run whose native subagent ran on its own provider thread", () =>

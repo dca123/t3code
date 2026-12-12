@@ -2,6 +2,7 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
   isProviderNativeSubagentThread,
+  MessageId,
   type OrchestrationV2DomainEvent,
   type ProviderThreadId,
   type RunAttemptId,
@@ -10,6 +11,7 @@ import {
   type OrchestrationV2ThreadProjection,
   isOrchestrationV2WorkActive,
   ThreadId,
+  type TurnItemId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -252,6 +254,67 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  const excludeFinishedPiCommands = Effect.fn(
+    "ProviderRuntimeRecoveryService.excludeFinishedPiCommands",
+  )(
+    function* (projection: ProjectionStore.ProjectionRuntimeRecoveryState) {
+      const rostersWithFinishedCommands = new Set<ProviderThreadId>();
+      const taskByItemId = new Map<TurnItemId, string>();
+      for (const providerThread of projection.providerThreads) {
+        if (providerThread.driver !== "pi") continue;
+        for (const task of providerThread.pendingBackgroundTasks ?? []) {
+          if (task.kind !== "command" || !task.taskId.startsWith("pi-command:")) continue;
+          // Pi's command-wait wake uses this message ID even when delivered in a later run.
+          const id = ids.derive.userTurnItem({
+            messageId: MessageId.make(`message:${task.taskId}`),
+          });
+          taskByItemId.set(id, task.taskId);
+        }
+      }
+      if (taskByItemId.size === 0) return { projection, rostersWithFinishedCommands };
+
+      const items = yield* projections.getTurnItemsById(projection.thread.id, [
+        ...taskByItemId.keys(),
+      ]);
+      const finished = new Set<string>();
+      for (const item of items) {
+        if (
+          item.type !== "notification" ||
+          item.status !== "completed" ||
+          item.source.kind !== "command" ||
+          item.source.exit === undefined
+        )
+          continue;
+        const taskId = taskByItemId.get(item.id);
+        if (taskId !== undefined) finished.add(taskId);
+      }
+      if (finished.size === 0) return { projection, rostersWithFinishedCommands };
+
+      const providerThreads = projection.providerThreads.map((thread) => {
+        const roster = thread.pendingBackgroundTasks;
+        if (thread.driver !== "pi" || roster === undefined) return thread;
+        const pending = roster.filter(
+          (task) => task.kind !== "command" || !finished.has(task.taskId),
+        );
+        if (pending.length === roster.length) return thread;
+        rostersWithFinishedCommands.add(thread.id);
+        return { ...thread, pendingBackgroundTasks: pending };
+      });
+      return { projection: { ...projection, providerThreads }, rostersWithFinishedCommands };
+    },
+    (effect, projection) =>
+      effect.pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProviderRuntimeRecoveryError({
+              operation: "read-projections",
+              threadId: projection.thread.id,
+              cause,
+            }),
+        ),
+      ),
+  );
+
   const reconcileProjection = Effect.fn("ProviderRuntimeRecoveryService.reconcileProjection")(
     function* (
       stored: ProjectionStore.ProjectionRuntimeRecoveryState,
@@ -260,7 +323,9 @@ export const make = Effect.gen(function* () {
       stoppedThisPass: ReadonlyMap<string, RecoverySession> = new Map(),
     ) {
       const now = yield* DateTime.now;
-      const projection = yield* rewindUnacceptedRuns(stored);
+      const { projection, rostersWithFinishedCommands } = yield* excludeFinishedPiCommands(
+        yield* rewindUnacceptedRuns(stored),
+      );
       let runs = [] as Array<OrchestrationV2ThreadProjection["runs"][number]>;
       for (const run of nonterminalRuns(projection)) {
         if (run.status === "waiting") {
@@ -932,7 +997,9 @@ export const make = Effect.gen(function* () {
       );
       for (const providerThread of projection.providerThreads ?? []) {
         const needsIdle = providerThread.status === "active";
-        const needsRosterClear = providerThreadHasPendingBackgroundTasks(providerThread);
+        const needsRosterClear =
+          rostersWithFinishedCommands.has(providerThread.id) ||
+          providerThreadHasPendingBackgroundTasks(providerThread);
         if (!needsIdle && !needsRosterClear) {
           continue;
         }
@@ -1222,10 +1289,10 @@ export const make = Effect.gen(function* () {
               .continueThreadsAfterServerUpdate
           )
             return;
-          const run = restartContinuationRun(
+          const evidence = yield* excludeFinishedPiCommands(
             yield* rewindUnacceptedRuns(projection),
-            yield* DateTime.now,
           );
+          const run = restartContinuationRun(evidence.projection, yield* DateTime.now);
           if (!run) return;
           const commandId = CommandId.make(`command:restart-prepare:${run.id}`);
           yield* eventSink.writeWithEffects({
