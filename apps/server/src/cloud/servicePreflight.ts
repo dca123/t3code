@@ -3,10 +3,16 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { BUILD_MIGRATION_HEAD, recordedMigrations } from "../persistence/databaseMigrationHead.ts";
-import { skippedV2Migrations } from "../persistence/Migrations.ts";
+import {
+  BUILD_MIGRATION_HEAD,
+  readMigrationPreflight,
+} from "../persistence/databaseMigrationHead.ts";
+import { migrationManifest, skippedV2Migrations } from "../persistence/Migrations.ts";
 import { reconciledV2PreviewHistory } from "../persistence/reconcileV2PreviewMigration.ts";
-import { reconciledBetaMigrationHistory } from "../persistence/reconcileBetaMigrationHistory.ts";
+import {
+  reconciledForkMigrationHistory,
+  UNSUPPORTED_GATE_SCRIPT_MESSAGE,
+} from "../persistence/reconcileForkMigrationHistory.ts";
 import type * as ProcessRunner from "../processRunner.ts";
 import {
   pinnedRuntimeCommand,
@@ -59,14 +65,15 @@ export function runServicePreflight(input: {
     };
   }
 
-  const recorded = recordedMigrations(input.databasePath);
-  if (recorded === null) {
+  const database = readMigrationPreflight(input.databasePath);
+  if (database === null) {
     return {
       status: "blocked",
       version,
       reason: `Could not read this database to confirm t3@${version} supports it.`,
     };
   }
+  const { recorded, hasConfiguredGate } = database;
   const newer = recorded
     .filter(({ id }) => id > BUILD_MIGRATION_HEAD)
     .map(({ id, name }) => `${id}_${name}`);
@@ -83,13 +90,16 @@ export function runServicePreflight(input: {
   const incompatible =
     reconciled === null
       ? ["an unexpected V2 preview history"]
-      : skippedV2Migrations(reconciledBetaMigrationHistory(reconciled));
+      : skippedV2Migrations(reconciledForkMigrationHistory(reconciled, migrationManifest));
   if (incompatible.length > 0) {
     return {
       status: "blocked",
       version,
       reason: `This database has incompatible migration history: ${incompatible.join(", ")}. Start the build that wrote it, or report this migration history so an upgrade path can be added.`,
     };
+  }
+  if (hasConfiguredGate) {
+    return { status: "blocked", version, reason: UNSUPPORTED_GATE_SCRIPT_MESSAGE };
   }
 
   return { status: "ready", version, launcherProtocol };

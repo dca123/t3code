@@ -7,20 +7,22 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { migrationManifest, runMigrations } from "../Migrations.ts";
-import destinationMigration from "./134_ScheduledTaskDestination.ts";
-import voiceMigration from "./135_ThreadVoiceCallLog.ts";
+import destinationMigration from "./136_ScheduledTaskDestination.ts";
+import voiceMigration from "./137_ThreadVoiceCallLog.ts";
 
 it.effect.each([
-  { head: 133, legacyVoice: false, name: "upstream at 133" },
-  { head: 119, legacyVoice: false, name: "Beta at 120" },
-  { head: 119, legacyVoice: true, name: "Beta at 121" },
+  { head: 133, legacy: "none", name: "official Stable before the collision (133)" },
+  { head: 119, legacy: "destination", name: "Beta with task destinations (120)" },
+  { head: 119, legacy: "voice", name: "Beta with voice history (120/121)" },
+  { head: 133, legacy: "voice", name: "already-upgraded fork after an interruption (134/135)" },
 ])(
   "upgrades $name without losing saved destinations, deliveries, or voice frames",
-  ({ head, legacyVoice }) =>
+  ({ head, legacy }) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations({ toMigrationInclusive: head });
@@ -50,33 +52,47 @@ it.effect.each([
         (delivery_id, task_id, coalesce_key, due_at, task_json, request_json, delivery_ids_json)
       VALUES ('delivery', 'bound', 'key', 0, '{"projectId":"project","threadId":"thread"}', '{}', '[]')
     `;
-      if (head === 119) {
+      const legacyVoice = legacy === "voice";
+      if (legacy !== "none") {
         yield* destinationMigration;
+        yield* sql`
+          INSERT INTO effect_sql_migrations (migration_id, name)
+          VALUES (${head + 1}, 'ScheduledTaskDestination')
+        `;
+      }
+      if (head === 119) {
         yield* sql`DROP INDEX orchestration_v2_projection_messages_deferred_command_idx`;
         yield* sql`
           CREATE INDEX orchestration_v2_projection_messages_deferred_command_idx
           ON orchestration_v2_projection_messages(thread_id, created_at, message_id)
           WHERE role = 'user' AND trim(json_extract(payload_json, '$.text'), ' ') GLOB '/*'
         `;
-
-        yield* sql`
-          INSERT INTO effect_sql_migrations (migration_id, name)
-          VALUES (120, 'ScheduledTaskDestination')
-        `;
       }
       if (legacyVoice) {
         yield* voiceMigration;
         yield* sql`
-          INSERT INTO effect_sql_migrations (migration_id, name) VALUES (121, 'ThreadVoiceCallLog')
+          INSERT INTO effect_sql_migrations (migration_id, name)
+          VALUES (${head + 2}, 'ThreadVoiceCallLog')
         `;
         yield* sql`
           INSERT INTO thread_voice_call_frames (thread_id, call_id, ordinal, entry)
           VALUES ('thread', 'call', 0, '{"text":"kept"}')
         `;
       }
+      if (head === 133 && legacyVoice) {
+        yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_script TEXT`;
+        const interrupted = yield* Effect.exit(runMigrations());
+        assert.isTrue(Exit.isFailure(interrupted));
+        assert.include(String(interrupted), 'Migration "135_ScheduledTaskGateScript" failed');
+        assert.deepEqual(
+          yield* sql`SELECT migration_id, name FROM effect_sql_migrations WHERE migration_id > 133`,
+          [{ migration_id: 134, name: "RefreshLinkLabelSearchText" }],
+        );
+        yield* sql`ALTER TABLE scheduled_tasks DROP COLUMN gate_script`;
+      }
       assert.deepEqual(
         yield* runMigrations(),
-        migrationManifest.filter(([id]) => id > head),
+        migrationManifest.filter(([id]) => id > (head === 133 && legacyVoice ? 134 : head)),
       );
       const ledger = yield* sql<{ migration_id: number; name: string }>`
         SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id

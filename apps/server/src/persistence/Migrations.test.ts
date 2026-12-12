@@ -53,6 +53,75 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
+  it.effect("upgrades official Stable without losing scheduled tasks (134/135)", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 133 });
+      yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_script TEXT`;
+      yield* sql`
+        INSERT INTO effect_sql_migrations (migration_id, name) VALUES
+          (134, 'RefreshLinkLabelSearchText'), (135, 'ScheduledTaskGateScript')
+      `;
+      yield* sql`
+        INSERT INTO scheduled_tasks (
+          task_id, title, prompt, enabled, schedule_json, project_id, thread_id, thread_mode,
+          workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
+          created_by, creation_source, created_at, updated_at, last_run_status, run_count
+        ) VALUES ('official', 'Review', 'Review CI', 1, '{}', 'project', 'thread', 'continue',
+          '{"type":"local"}', '{}', 'auto', 'default', 'user', 'web', '2026-01-01',
+          '2026-01-01', 'never', 0)
+      `;
+
+      yield* runMigrations();
+
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      assert.deepStrictEqual(
+        yield* sql`SELECT title, destination_json, gate_script FROM scheduled_tasks`,
+        [
+          {
+            title: "Review",
+            destination_json: '{"type":"existing_thread","threadId":"thread","session":"continue"}',
+            gate_script: null,
+          },
+        ],
+      );
+
+      yield* sql`PRAGMA query_only = ON`;
+      assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect(
+    "refuses an official database with a saved gate script without rewriting it (135)",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* runMigrations({ toMigrationInclusive: 135 });
+        yield* sql`
+        INSERT INTO scheduled_tasks (
+          task_id, title, prompt, enabled, schedule_json, project_id, thread_mode,
+          workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
+          created_by, creation_source, created_at, updated_at, last_run_status, run_count, gate_script
+        ) VALUES ('gated', 'Review', 'Review CI', 1, '{}', 'project', 'new_thread',
+          '{"type":"local"}', '{}', 'auto', 'default', 'user', 'web', '2026-01-01',
+          '2026-01-01', 'never', 0, 'exit 1')
+      `;
+        const before = yield* history;
+        const exit = yield* Effect.exit(runMigrations());
+
+        assert.isTrue(Exit.isFailure(exit));
+        assert.include(String(exit), "does not support saved scheduled-task gate scripts");
+        assert.deepStrictEqual(yield* history, before);
+        assert.deepStrictEqual(yield* sql`SELECT enabled, gate_script FROM scheduled_tasks`, [
+          { enabled: 1, gate_script: "exit 1" },
+        ]);
+        assert.deepStrictEqual(
+          yield* sql`SELECT name FROM pragma_table_xinfo('scheduled_tasks') WHERE name = 'destination_json'`,
+          [],
+        );
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("refuses to start when another migration took a V2 id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -146,7 +215,7 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("still starts after a newer build recorded a later V2 migration", () =>
+  it.effect("refuses startup after a newer build recorded an unknown migration", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
@@ -155,7 +224,11 @@ describe("runMigrations", () => {
         VALUES (${newerMigrationId}, 'NewerV2Migration')
       `;
 
-      assert.deepStrictEqual(yield* runMigrations(), []);
+      const before = yield* history;
+      const exit = yield* Effect.exit(runMigrations());
+      assert.isTrue(Exit.isFailure(exit));
+      assert.include(String(exit), `${newerMigrationId}_NewerV2Migration (unknown to this build)`);
+      assert.deepStrictEqual(yield* history, before);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 

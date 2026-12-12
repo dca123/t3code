@@ -59,6 +59,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       );
       const db = new NodeSqlite.DatabaseSync(databasePath);
       db.exec("CREATE TABLE effect_sql_migrations (migration_id INTEGER PRIMARY KEY, name TEXT)");
+      db.exec("CREATE TABLE scheduled_tasks (task_id TEXT PRIMARY KEY, gate_script TEXT)");
       const insert = db.prepare("INSERT INTO effect_sql_migrations VALUES (?, ?)");
       for (const [id, name] of migrationManifest) insert.run(id, name);
       const preflight = () =>
@@ -66,6 +67,13 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
 
       expect(preflight().status).toBe("ready");
       expect(databaseMigrationHead(databasePath)).toBe(BUILD_MIGRATION_HEAD);
+
+      db.exec("INSERT INTO scheduled_tasks (task_id, gate_script) VALUES ('task', 'exit 1')");
+      expect(preflight()).toMatchObject({
+        status: "blocked",
+        reason: expect.stringContaining("does not support saved scheduled-task gate scripts"),
+      });
+      db.exec("DELETE FROM scheduled_tasks");
 
       db.prepare("UPDATE effect_sql_migrations SET name = ? WHERE migration_id = ?").run(
         "ForkMigration",

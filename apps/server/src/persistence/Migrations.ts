@@ -10,7 +10,12 @@ import {
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
 } from "@t3tools/shared/databaseMigrationLog";
 import { reconcileV2PreviewMigration } from "./reconcileV2PreviewMigration.ts";
-import { reconcileBetaMigrationHistory } from "./reconcileBetaMigrationHistory.ts";
+import {
+  CONFIGURED_GATE_SCRIPT_QUERY,
+  hasGateScriptMigration,
+  reconciledForkMigrationHistory,
+  UNSUPPORTED_GATE_SCRIPT_MESSAGE,
+} from "./reconcileForkMigrationHistory.ts";
 
 import Migration0001 from "./Migrations/001_OrchestrationEvents.ts";
 import Migration0002 from "./Migrations/002_OrchestrationCommandReceipts.ts";
@@ -145,8 +150,10 @@ import Migration0130 from "./Migrations/130_CleanMessageSearchIndex.ts";
 import Migration0131 from "./Migrations/131_WorkflowRunResultPreviews.ts";
 import Migration0132 from "./Migrations/132_DropCommandReceiptSequenceIndex.ts";
 import Migration0133 from "./Migrations/133_StripStoredToolOutputImageBytes.ts";
-import Migration0134 from "./Migrations/134_ScheduledTaskDestination.ts";
-import Migration0135 from "./Migrations/135_ThreadVoiceCallLog.ts";
+import Migration0134 from "./Migrations/134_RefreshLinkLabelSearchText.ts";
+import Migration0135 from "./Migrations/135_ScheduledTaskGateScript.ts";
+import Migration0136 from "./Migrations/136_ScheduledTaskDestination.ts";
+import Migration0137 from "./Migrations/137_ThreadVoiceCallLog.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -283,8 +290,10 @@ const migrationEntries = [
   [131, "WorkflowRunResultPreviews", Migration0131],
   [132, "DropCommandReceiptSequenceIndex", Migration0132],
   [133, "StripStoredToolOutputImageBytes", Migration0133],
-  [134, "ScheduledTaskDestination", Migration0134],
-  [135, "ThreadVoiceCallLog", Migration0135],
+  [134, "RefreshLinkLabelSearchText", Migration0134],
+  [135, "ScheduledTaskGateScript", Migration0135],
+  [136, "ScheduledTaskDestination", Migration0136],
+  [137, "ThreadVoiceCallLog", Migration0137],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -299,6 +308,7 @@ const makeMigrationLoader = (throughId?: number) =>
   );
 
 const FIRST_V2_MIGRATION_ID = 55;
+const latestMigrationId = Math.max(...migrationEntries.map(([id]) => id));
 
 export function skippedV2Migrations(
   recorded: ReadonlyArray<{ readonly id: number; readonly name: string }>,
@@ -306,7 +316,7 @@ export function skippedV2Migrations(
 ): string[] {
   const latestRecordedId = Math.max(0, ...recorded.map((row) => row.id));
   const recordedNames = new Map(recorded.map((row) => [row.id, row.name]));
-  return migrationManifest.flatMap(([id, name]) => {
+  const skipped = migrationManifest.flatMap(([id, name]) => {
     if (
       id < FIRST_V2_MIGRATION_ID ||
       id > latestRecordedId ||
@@ -316,10 +326,15 @@ export function skippedV2Migrations(
     const recordedName = recordedNames.get(id);
     return recordedName === name ? [] : [`${id}_${name} (recorded: ${recordedName ?? "nothing"})`];
   });
+  if (throughId === undefined) {
+    for (const { id, name } of recorded) {
+      if (id > latestMigrationId) skipped.push(`${id}_${name} (unknown to this build)`);
+    }
+  }
+  return skipped;
 }
 
-// Migrators skip ids up to the highest recorded; reject collisions that would skip V2 schema.
-const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function* (
+const prepareV2MigrationHistory = Effect.fn("prepareV2MigrationHistory")(function* (
   throughId?: number,
 ) {
   const sql = yield* SqlClient.SqlClient;
@@ -327,23 +342,37 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
   if (tables.length === 0) return;
-  const recorded = yield* sql<{
-    readonly migration_id: number;
-    readonly name: string;
-  }>`SELECT migration_id, name FROM effect_sql_migrations`;
-  const skipped = skippedV2Migrations(
-    recorded.map((row) => ({ id: row.migration_id, name: row.name })),
-    throughId,
-  );
-  const latestRecordedId = Math.max(0, ...recorded.map((row) => row.migration_id));
-  if (skipped.length === 0) return;
-  return yield* new Migrator.MigrationError({
-    kind: "BadState",
-    message: `This database's migration history would skip required schema migrations: ${skipped.join(", ")}. The migrator skips every id up to the highest recorded id (${latestRecordedId}), regardless of name. It was probably written by a different build. Start the build that wrote it, or report this migration history so an upgrade path can be added.`,
-  });
-});
+  const recorded = yield* sql<{ readonly id: number; readonly name: string }>`
+    SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
+  `;
+  const reconciled =
+    throughId === undefined || throughId >= 137
+      ? reconciledForkMigrationHistory(recorded, migrationManifest)
+      : recorded;
+  const skipped = skippedV2Migrations(reconciled, throughId);
+  if (skipped.length > 0) {
+    return yield* new Migrator.MigrationError({
+      kind: "BadState",
+      message: `This build does not support this database's migration history: ${skipped.join(", ")}. Use the build that last opened the database, or a newer build that supports these migrations.`,
+    });
+  }
 
-const latestMigrationId = Math.max(...migrationEntries.map(([id]) => id));
+  if (hasGateScriptMigration(recorded)) {
+    const gates = yield* sql.unsafe(CONFIGURED_GATE_SCRIPT_QUERY);
+    if (gates.length > 0) {
+      return yield* new Migrator.MigrationError({
+        kind: "BadState",
+        message: UNSUPPORTED_GATE_SCRIPT_MESSAGE,
+      });
+    }
+  }
+
+  const lastShared = reconciled.at(-1);
+  if (reconciled.length !== recorded.length && lastShared !== undefined) {
+    // Keep the existing task and voice schema so a restart after this write can replay the renumbered migrations.
+    yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id > ${lastShared.id}`;
+  }
+});
 
 // Mirrors the Migrator, which runs only ids above the highest recorded, plus the V2-preview reconciliation.
 export const hasPendingMigrations = Effect.fn("hasPendingMigrations")(function* () {
@@ -380,10 +409,7 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   // The reconcile takes the write lock; CLI startup must not contend with the server for a no-op.
   const previewMigrations = includesV2 && hasPending ? yield* reconcileV2PreviewMigration() : [];
   if (includesV2) {
-    if (hasPending && (toMigrationInclusive === undefined || toMigrationInclusive >= 134)) {
-      yield* reconcileBetaMigrationHistory();
-    }
-    yield* assertV2MigrationsCanRun(toMigrationInclusive);
+    yield* prepareV2MigrationHistory(toMigrationInclusive);
   }
   const sql = yield* SqlClient.SqlClient;
   const ledger = yield* sql`
