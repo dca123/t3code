@@ -339,6 +339,37 @@ async function extractArtifactFile(artifact, name, dir) {
   return file;
 }
 
+async function stageUnsignedApp(archive, receipt, version, commit, destination) {
+  const sum = await hashFile(archive, "sha256", "hex");
+  requireThat(
+    receipt === `${sum}  ${unsignedZipName(version, commit)}`,
+    "Unsigned app ZIP does not match SHA256SUMS",
+  );
+  await writeOutput(destination, async (staging) => {
+    await verifyUnsignedApp(await extractApp(archive, staging), version, commit);
+  });
+  console.log(`Verified unsigned app ZIP SHA-256 ${sum}`);
+}
+
+async function prepareLocalHandoff(handoff, version, commit, destination) {
+  verifyWorkflowContext(commit);
+  const name = unsignedZipName(version, commit);
+  const entries = await NodeFSP.readdir(handoff, { withFileTypes: true });
+  requireThat(
+    entries.every((entry) => entry.isFile()) &&
+      NodeUtil.isDeepStrictEqual(entries.map((entry) => entry.name).sort(), ["SHA256SUMS", name]),
+    "Expected only the unsigned app ZIP for this version and commit and its SHA256SUMS file",
+  );
+  const receipt = await NodeFSP.readFile(NodePath.join(handoff, "SHA256SUMS"), "utf8");
+  await stageUnsignedApp(
+    NodePath.join(handoff, name),
+    receipt.trim(),
+    version,
+    commit,
+    destination,
+  );
+}
+
 async function prepareHandoff(download, digest, version, commit, destination) {
   verifyWorkflowContext(commit);
   const entries = await NodeFSP.readdir(download, { withFileTypes: true });
@@ -351,15 +382,14 @@ async function prepareHandoff(download, digest, version, commit, destination) {
     NodePath.join(NodePath.dirname(destination), ".fork-mac-zip-"),
     async (scratch) => {
       const archive = await extractArtifactFile(artifact, name, scratch);
-      const sum = await hashFile(archive, "sha256", "hex");
-      requireThat(
-        output("/usr/bin/unzip", ["-p", artifact, receipt]) === `${sum}  ${name}`,
-        "Unsigned app ZIP does not match SHA256SUMS",
+      await stageUnsignedApp(
+        archive,
+        output("/usr/bin/unzip", ["-p", artifact, receipt]),
+        version,
+        commit,
+        destination,
       );
-      await writeOutput(destination, async (staging) => {
-        await verifyUnsignedApp(await extractApp(archive, staging), version, commit);
-      });
-      console.log(`Verified artifact SHA-256 ${digest} and unsigned app ZIP SHA-256 ${sum}`);
+      console.log(`Verified artifact SHA-256 ${digest}`);
     },
   );
 }
@@ -526,6 +556,13 @@ async function main([command, ...args]) {
     await build(version, NodePath.resolve(dir));
     return;
   }
+  if (command === "prepare-local-handoff" && args.length === 4) {
+    const [handoff, version, commit, dir] = args;
+    checkVersion(version);
+    checkCommit(commit);
+    await prepareLocalHandoff(NodePath.resolve(handoff), version, commit, NodePath.resolve(dir));
+    return;
+  }
   if (command === "prepare-handoff" && args.length === 5) {
     const [download, digest, version, commit, dir] = args;
     checkVersion(version);
@@ -556,7 +593,7 @@ async function main([command, ...args]) {
     return;
   }
   throw new Error(
-    "Usage:\n  mac.mjs build <version> <new-handoff-dir>\n  mac.mjs prepare-handoff <download-dir> <sha256> <version> <commit> <new-stage-dir>\n  mac.mjs package-signed <app> <version> <commit> <new-release-dir>\n  mac.mjs prepare-release <artifact-zip> <sha256> <version> <commit> <new-release-dir>\n  mac.mjs verify-release <release-dir> <version> <commit>",
+    "Usage:\n  mac.mjs build <version> <new-handoff-dir>\n  mac.mjs prepare-local-handoff <handoff-dir> <version> <commit> <new-stage-dir>\n  mac.mjs prepare-handoff <download-dir> <sha256> <version> <commit> <new-stage-dir>\n  mac.mjs package-signed <app> <version> <commit> <new-release-dir>\n  mac.mjs prepare-release <artifact-zip> <sha256> <version> <commit> <new-release-dir>\n  mac.mjs verify-release <release-dir> <version> <commit>",
   );
 }
 
