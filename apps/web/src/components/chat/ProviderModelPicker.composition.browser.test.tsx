@@ -18,10 +18,12 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 vi.mock("../../hooks/useSettings", { spy: true });
 
 const instanceId = ProviderInstanceId.make("codex");
-const pi = ProviderInstanceId.make("piT3");
-const gemini = ProviderInstanceId.make("gemini");
+const pi = ProviderInstanceId.make("pi");
+const piT3 = ProviderInstanceId.make("piT3");
+const antigravity = ProviderInstanceId.make("antigravity");
 const work = EnvironmentId.make("work");
 const personal = EnvironmentId.make("personal");
+const antigravityFirst = EnvironmentId.make("antigravity-first");
 
 function readyProvider(
   id: ProviderInstanceId,
@@ -108,11 +110,11 @@ it("keeps composition keys out of model selection and dismissal", async () => {
   await expect.element(search).not.toBeInTheDocument();
 });
 
-it("shows environment-specific composer routes with Pi scope, exact names, and favorite jumps", async () => {
+it("uses the environment's composer order for equivalent Opus routes without overriding relevance or favorites", async () => {
   const piModel = {
-    slug: "gateway/model",
-    name: "Gateway Model",
-    subProvider: "Gateway",
+    slug: "litellm/claude-opus-5-5",
+    name: "Claude Opus 5.5",
+    subProvider: "LiteLLM",
     isCustom: false,
     capabilities: null,
   };
@@ -122,15 +124,15 @@ it("shows environment-specific composer routes with Pi scope, exact names, and f
     isCustom: false,
     capabilities: null,
   };
-  const geminiModel = {
-    slug: "gemini/model",
+  const antigravityModel = {
+    slug: "claude-opus-5-5",
     name: piModel.name,
     isCustom: false,
     capabilities: null,
   };
-  const uniqueModel = {
-    slug: "gemini/unique",
-    name: "Gemini Unique",
+  const exactOpusModel = {
+    slug: "claude-opus-5",
+    name: "Claude Opus 5",
     isCustom: false,
     capabilities: null,
   };
@@ -142,16 +144,17 @@ it("shows environment-specific composer routes with Pi scope, exact names, and f
   };
   const entries = deriveProviderInstanceEntries([
     readyProvider(instanceId, "codex", [codexModel]),
-    { ...readyProvider(pi, "pi", [piModel, otherPiModel]), composerModelIds: [piModel.slug] },
-    {
-      ...readyProvider(gemini, "acpRegistry", [geminiModel, uniqueModel]),
-      displayName: "Gemini",
-    },
+    readyProvider(antigravity, "antigravity", [antigravityModel, exactOpusModel]),
+    ...[pi, piT3].map((id) => ({
+      ...readyProvider(id, "pi", [piModel, otherPiModel]),
+      composerModelIds: [piModel.slug],
+    })),
   ]);
   const modelOptionsByInstance = new Map([
     [instanceId, [codexModel]],
     [pi, [otherPiModel]],
-    [gemini, [geminiModel, uniqueModel]],
+    [piT3, [otherPiModel]],
+    [antigravity, [antigravityModel, exactOpusModel]],
   ]);
   const pick = vi.fn();
   const picker = (environmentId: EnvironmentId) => (
@@ -165,6 +168,7 @@ it("shows environment-specific composer routes with Pi scope, exact names, and f
       isComposerOwned
       keybindings={compileResolvedKeybindingsConfig([
         { key: "ctrl+1", command: "modelPicker.jump.1" },
+        { key: "ctrl+2", command: "modelPicker.jump.2" },
       ])}
       effortColumn={
         <button type="button" data-effort-level aria-checked="true">
@@ -174,10 +178,16 @@ it("shows environment-specific composer routes with Pi scope, exact names, and f
       onInstanceModelChange={pick}
     />
   );
+  const composerOrder = new Map([
+    [work, [piT3]],
+    [personal, [pi, antigravity]],
+    [antigravityFirst, [antigravity, pi]],
+  ]);
+  let favorites: ReturnType<typeof useEnvironmentModelPreferences>["favorites"] = [];
   const preferences = vi.mocked(useEnvironmentModelPreferences);
   preferences.mockImplementation((id) => ({
-    composerProviderInstances: id === work ? [pi] : [pi, gemini],
-    favorites: [{ provider: pi, model: piModel.slug }],
+    composerProviderInstances: id === null ? null : (composerOrder.get(id) ?? null),
+    favorites,
     providerModelPreferences: {},
   }));
   try {
@@ -193,29 +203,48 @@ it("shows environment-specific composer routes with Pi scope, exact names, and f
       .element(page.getByRole("option", { name: codexModel.name }))
       .not.toBeInTheDocument();
     await expect
-      .element(page.getByRole("option", { name: uniqueModel.name }))
+      .element(page.getByRole("option", { name: exactOpusModel.name, exact: true }))
       .not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("button", { name: codexModel.name })).toBeVisible();
 
     await screen.rerender(picker(personal));
     await page.getByRole("button", { name: codexModel.name }).click();
-    await expect.element(page.getByRole("option", { name: /Gateway Model.*Pi/ })).toBeVisible();
-    await expect.element(page.getByRole("option", { name: /Gateway Model.*Gemini/ })).toBeVisible();
+    const search = page.getByPlaceholder("Search models...");
+    const firstOption = page.getByRole("option").first();
+    const piRoute = "Claude Opus 5.5, Pi";
+    const antigravityRoute = "Claude Opus 5.5, Antigravity";
+    await search.fill("opus");
     await expect
-      .element(page.getByRole("option", { name: uniqueModel.name, exact: true }))
+      .element(page.getByRole("option", { name: antigravityRoute, exact: true }))
       .toBeVisible();
+    await expect.element(firstOption).toHaveAccessibleName(piRoute);
     await userEvent.keyboard("{Control>}1{/Control}");
     expect(pick).toHaveBeenCalledExactlyOnceWith(pi, piModel.slug);
     await expect.element(page.getByRole("button", { name: "High" })).toHaveFocus();
-    const search = page.getByPlaceholder("Search models...");
-    await search.fill("Gemini Unique");
+    await userEvent.keyboard("{Control>}2{/Control}");
+    expect(pick).toHaveBeenLastCalledWith(antigravity, antigravityModel.slug);
+
+    await search.fill("");
+    await expect.element(firstOption).toHaveAccessibleName(piRoute);
     await expect
-      .element(page.getByRole("option", { name: uniqueModel.name, exact: true }))
+      .element(page.getByRole("option", { name: exactOpusModel.name, exact: true }))
       .toBeVisible();
-    await expect
-      .element(page.getByRole("option", { name: /Gateway Model/ }))
-      .not.toBeInTheDocument();
+    await search.fill(exactOpusModel.name);
+    await expect.element(firstOption).toHaveAccessibleName(exactOpusModel.name);
+    await expect.element(page.getByRole("option", { name: piRoute, exact: true })).toBeVisible();
+
+    await screen.rerender(picker(antigravityFirst));
+    await search.fill("opus");
+    await expect.element(firstOption).toHaveAccessibleName(antigravityRoute);
+    await search.fill("");
+    await expect.element(firstOption).toHaveAccessibleName(antigravityRoute);
+
+    favorites = [{ provider: pi, model: piModel.slug }];
+    await screen.rerender(picker(antigravityFirst));
+    await expect.element(firstOption).toHaveAccessibleName(piRoute);
+    await search.fill(piModel.name);
+    await expect.element(firstOption).toHaveAccessibleName(piRoute);
   } finally {
     preferences.mockRestore();
   }

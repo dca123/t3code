@@ -384,12 +384,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const { favorites, composerProviderInstances } = useEnvironmentModelPreferences(
     props.environmentId,
   );
-  const allowedInstances =
+  const entryByInstanceId = new Map(instanceEntries.map((entry) => [entry.instanceId, entry]));
+  const candidateEntries =
     props.composerOnly && composerProviderInstances !== null
-      ? new Set(composerProviderInstances)
-      : null;
-  const entries = instanceEntries.filter((entry) => {
-    if (allowedInstances !== null && !allowedInstances.has(entry.instanceId)) return false;
+      ? Array.from(new Set(composerProviderInstances)).flatMap((instanceId) => {
+          const entry = entryByInstanceId.get(instanceId);
+          return entry ? [entry] : [];
+        })
+      : instanceEntries;
+  const entries = candidateEntries.filter((entry) => {
     if (props.lockedProvider === null) return true;
     if (entry.driverKind !== props.lockedProvider) return false;
     return (
@@ -405,9 +408,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         [],
     ]),
   );
-  const activeEntry = props.instanceEntries.find(
-    (entry) => entry.instanceId === props.activeInstanceId,
-  );
+  const activeEntry = entryByInstanceId.get(props.activeInstanceId);
   const activeModel = resolveModelPickerSelectedModel({
     driverKind: activeEntry?.driverKind,
     model: props.model,
@@ -419,7 +420,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     ? modelPickerModelKey(props.activeInstanceId, activeModelSlug)
     : null;
   const selectedModelKeys = props.selectedModels?.map((selection) => {
-    const entry = instanceEntries.find((entry) => entry.instanceId === selection.instanceId);
+    const entry = entryByInstanceId.get(selection.instanceId);
     const model = resolveModelPickerSelectedModel({
       driverKind: entry?.driverKind,
       model: selection.model,
@@ -439,7 +440,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const serverKeybindings = useAtomValue(primaryServerKeybindingsAtom);
   const keybindings = providedKeybindings ?? serverKeybindings;
   const toggleFavorite = useToggleEnvironmentModelFavorite(props.environmentId);
-  const entryByInstanceId = new Map(entries.map((entry) => [entry.instanceId, entry]));
 
   const handleModelSelect = (
     modelSlug: string,
