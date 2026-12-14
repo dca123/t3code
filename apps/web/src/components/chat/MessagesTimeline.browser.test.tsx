@@ -1099,7 +1099,7 @@ describe("MessagesTimeline citations", () => {
       onCiteAssistantText: cite,
     });
     await userEvent.tripleClick(screen.getByText(reply));
-    await expect.element(page.getByRole("toolbar", { name: "Selection actions" })).toBeVisible();
+    await expect.element(page.getByRole("toolbar", { name: "Annotate selection" })).toBeVisible();
 
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", comment);

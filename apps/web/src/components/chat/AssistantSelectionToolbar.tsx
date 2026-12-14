@@ -6,7 +6,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { MessageSquareIcon, MessagesSquareIcon, QuoteIcon, Volume2Icon } from "lucide-react";
+import { MessageSquareIcon } from "lucide-react";
 import {
   use,
   useEffect,
@@ -46,23 +46,14 @@ export function AssistantSelectionToolbar({
   viewport,
   threadRef,
   onCite,
-  onAskInSideChat,
-  readFromHere,
 }: {
   viewport: HTMLElement | null;
   threadRef: ScopedThreadRef;
-  onCite?: (
+  onCite: (
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
     action: CitationAction,
   ) => boolean;
-  /** Starts a side chat whose unsent draft cites the selection; false keeps the selection. */
-  onAskInSideChat?: (citation: AssistantCitation) => boolean;
-  /** Reads a reply aloud from the start of the selection. */
-  readFromHere?: {
-    readonly canRead: (messageId: MessageId) => boolean;
-    readonly read: (messageId: MessageId, node: Node, offset: number) => void;
-  };
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
@@ -84,7 +75,7 @@ export function AssistantSelectionToolbar({
       return false;
     const citation =
       comment === undefined ? selection.citation : { ...selection.citation, comment };
-    if (!onCite?.(citation, selection.sourceAnchor, action)) return false;
+    if (!onCite(citation, selection.sourceAnchor, action)) return false;
     view.getSelection()?.removeAllRanges();
     dismiss();
     return true;
@@ -235,29 +226,12 @@ export function AssistantSelectionToolbar({
   }, [backgroundThread, hiddenThread, threadRef, view, viewport]);
 
   if (!selection || hiddenThread) return null;
-  const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
-  const askInSideChat = () => {
-    if (tooLong || !onAskInSideChat?.(selection.citation)) return;
-    view.getSelection()?.removeAllRanges();
-    dismiss();
-  };
-  const { messageId } = selection.citation;
-  const readable = readFromHere?.canRead(messageId) === true;
-  const read = () => {
-    const { range } = selection.sourceAnchor;
-    readFromHere?.read(messageId, range.startContainer, range.startOffset);
-    view.getSelection()?.removeAllRanges();
-    dismiss();
-  };
-  if (!onCite && !onAskInSideChat && !readable) return null;
   return (
     <AssistantSelectionActions
       toolbarRef={toolbarRef}
       position={selection.placement}
-      tooLong={tooLong}
-      {...(onCite ? { onCite: cite, onQuote: () => cite("preset") } : {})}
-      {...(onAskInSideChat ? { onAskInSideChat: askInSideChat } : {})}
-      {...(readable ? { onRead: read } : {})}
+      tooLong={selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH}
+      onCite={cite}
       onDismiss={dismiss}
       portal={portalContainer ?? view.document.body}
     />
@@ -269,19 +243,13 @@ export function AssistantSelectionActions({
   position,
   tooLong,
   onCite,
-  onQuote,
-  onAskInSideChat,
-  onRead,
   onDismiss,
   portal,
 }: {
   toolbarRef: RefObject<HTMLDivElement | null>;
   position: SelectionActionPoint | SelectionToolbarPlacement;
   tooLong: boolean;
-  onCite?: (action: CitationAction, comment?: string) => boolean;
-  onQuote?: () => void;
-  onAskInSideChat?: () => void;
-  onRead?: () => void;
+  onCite: (action: CitationAction, comment?: string) => boolean;
   onDismiss: () => void;
   portal: HTMLElement;
 }) {
@@ -312,7 +280,7 @@ export function AssistantSelectionActions({
     <div
       ref={toolbarRef}
       role="toolbar"
-      aria-label={onQuote || onAskInSideChat ? gt`Selection actions` : gt`Annotate selection`}
+      aria-label={gt`Annotate selection`}
       data-assistant-selection-toolbar="true"
       className="fixed z-50 flex flex-wrap gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
       onPointerDown={(event) => event.preventDefault()}
@@ -324,73 +292,36 @@ export function AssistantSelectionActions({
         }
       }}
     >
-      {onQuote ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={tooLong}
-          aria-label={tooLong ? gt`Selection is too long to cite` : gt`Cite selection in composer`}
-          onClick={onQuote}
-        >
-          <QuoteIcon aria-hidden="true" />
-          {tooLong
-            ? gt`Shorten selection`
-            : gt({ context: "verb, button that quotes the selected text" })`Cite`}
-        </Button>
-      ) : null}
-      {onCite ? (
-        <>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            aria-label={tooLong ? gt`Selection is too long to cite` : gt`Comment`}
-            disabled={tooLong}
-            onClick={() => onCite("comment")}
-          >
-            {tooLong ? gt`Shorten selection` : <MessageSquareIcon aria-hidden="true" />}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            aria-label={gt`Looks good`}
-            disabled={tooLong}
-            onClick={() => onCite("preset", "Looks good")}
-          >
-            {"\uD83D\uDC4D"}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            aria-label={gt`Can you explain this?`}
-            disabled={tooLong}
-            onClick={() => onCite("preset", "Can you explain this?")}
-          >
-            {"\u2753"}
-          </Button>
-        </>
-      ) : null}
-      {onAskInSideChat ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={tooLong}
-          onClick={onAskInSideChat}
-        >
-          <MessagesSquareIcon aria-hidden="true" />
-          {gt`Ask in side chat`}
-        </Button>
-      ) : null}
-      {onRead ? (
-        <Button type="button" size="sm" variant="ghost" onClick={onRead}>
-          <Volume2Icon aria-hidden="true" />
-          {gt`Read from here`}
-        </Button>
-      ) : null}
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={tooLong ? gt`Selection is too long to cite` : gt`Comment`}
+        disabled={tooLong}
+        onClick={() => onCite("comment")}
+      >
+        {tooLong ? gt`Shorten selection` : <MessageSquareIcon aria-hidden="true" />}
+      </Button>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={gt`Looks good`}
+        disabled={tooLong}
+        onClick={() => onCite("preset", "Looks good")}
+      >
+        {"\uD83D\uDC4D"}
+      </Button>
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={gt`Can you explain this?`}
+        disabled={tooLong}
+        onClick={() => onCite("preset", "Can you explain this?")}
+      >
+        {"\u2753"}
+      </Button>
     </div>,
     portal,
   );

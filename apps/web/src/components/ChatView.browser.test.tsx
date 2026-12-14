@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ORCHESTRATION_V2_WS_METHODS, ThreadId, WS_METHODS } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import type * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -454,16 +455,24 @@ it("Enter on an empty prompt resumes an interrupted thread", async () => {
   );
 });
 
-it.each(["typing", "pasting"] as const)(
-  "%s over a selected side-chat reply adds a comment only to the side chat's composer",
-  async (input) => {
+it.each([
+  ["typing", "W"],
+  ["pasting", "What does this imply?\nCan we test it?"],
+  ["Comment", "Add more detail here"],
+  ["Looks good", "Looks good"],
+  ["Can you explain this?", "Can you explain this?"],
+] as const)(
+  "keeps the three selection actions in order and annotates only the side chat (%s)",
+  async (input, comment) => {
     await page.viewport(1400, 900);
-    const parent = threadWithHistory(`annotation-parent-${input}`, 1);
-    const side = { ...threadWithHistory(`annotation-side-${input}`, 1), sideChatOf: parent.id };
+    const slug = input.toLowerCase().replace(/[^a-z]+/g, "-");
+    const parent = threadWithHistory(`annotation-parent-${slug}`, 1);
+    const side = { ...threadWithHistory(`annotation-side-${slug}`, 1), sideChatOf: parent.id };
     using _environment = installFakeEnvironment([parent, side]);
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
       onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+      readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" },
     });
     const router = getRouter(
       createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${parent.id}`] }),
@@ -478,6 +487,20 @@ it.each(["typing", "pasting"] as const)(
       exact: true,
     });
     await expect.element(mainComposer).toBeVisible();
+    const toolbar = page.getByRole("toolbar").filter({
+      has: page.getByRole("button", { name: "Comment", exact: true }),
+    });
+    const expectAnnotationActions = async () => {
+      await expect.element(toolbar).toBeVisible();
+      const buttons = toolbar.getByRole("button");
+      expect(buttons.elements()).toHaveLength(3);
+      for (const [index, name] of ["Comment", "Looks good", "Can you explain this?"].entries()) {
+        await expect.element(buttons.nth(index)).toHaveAccessibleName(name);
+      }
+    };
+    await userEvent.tripleClick(page.getByText(`Answer 0 for ${parent.id}.`, { exact: true }));
+    await expectAnnotationActions();
+
     await act(() =>
       useRightPanelStore.getState().openThread(scopeThreadRef(ENVIRONMENT_ID, parent.id), side.id),
     );
@@ -486,22 +509,34 @@ it.each(["typing", "pasting"] as const)(
 
     const passage = `Answer 0 for ${side.id}.`;
     await userEvent.tripleClick(page.getByText(passage, { exact: true }));
-    await expect.element(page.getByRole("toolbar", { name: "Selection actions" })).toBeVisible();
+    await expectAnnotationActions();
 
-    const comment = input === "typing" ? "W" : "What does this imply?\nCan we test it?";
-    if (input === "typing") {
-      await userEvent.keyboard(comment);
-    } else {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", comment);
-      (document.activeElement ?? document.body).dispatchEvent(
-        new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
-      );
-    }
     const commentBox = page.getByRole("textbox", { name: "Comment on selected text" });
-    await expect.element(commentBox).toHaveValue(comment);
-    await expect.element(commentBox).toHaveFocus();
-    await userEvent.keyboard("{Enter}");
+    switch (input) {
+      case "typing":
+        await userEvent.keyboard(comment);
+        break;
+      case "pasting": {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", comment);
+        (document.activeElement ?? document.body).dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+        );
+        break;
+      }
+      case "Comment":
+        await userEvent.click(toolbar.getByRole("button", { name: input, exact: true }));
+        await expect.element(commentBox).toHaveFocus();
+        await userEvent.fill(commentBox, comment);
+        break;
+      default:
+        await userEvent.click(toolbar.getByRole("button", { name: input, exact: true }));
+    }
+    if (input === "typing" || input === "pasting" || input === "Comment") {
+      await expect.element(commentBox).toHaveValue(comment);
+      await expect.element(commentBox).toHaveFocus();
+      await userEvent.keyboard("{Enter}");
+    }
 
     await expect
       .element(sideComposer.getByRole("button", { name: "Edit citation comment" }))
@@ -509,6 +544,13 @@ it.each(["typing", "pasting"] as const)(
     await expect
       .element(mainComposer.getByRole("button", { name: "Edit citation comment" }))
       .not.toBeInTheDocument();
+    const sidePrompt = readComposerDraftPrompt(scopeThreadRef(ENVIRONMENT_ID, side.id));
+    const chosenPassages = collectAssistantCitations(sidePrompt ?? "").map(({ citation }) => ({
+      threadId: citation.threadId,
+      text: citation.text.trim(),
+      comment: citation.comment,
+    }));
+    expect(chosenPassages).toEqual([{ threadId: side.id, text: passage, comment }]);
   },
 );
 
