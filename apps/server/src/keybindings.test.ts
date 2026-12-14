@@ -213,6 +213,56 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
+  it.effect.each([
+    { profile: "a clean 0.1.17 profile", otherRules: [], invalidOffsets: [] },
+    {
+      profile: "a profile with customized and invalid rules",
+      otherRules: [
+        { key: "mod+shift+arrowup", command: "terminal.toggle", when: "modelPickerOpen" },
+        { key: "mod+shift+arrowdown", command: "modelPicker.nextProvider", when: "false" },
+        { key: "mod+x", command: "unknown.command" },
+      ],
+      invalidOffsets: [1, 2],
+    },
+  ])("removes only the retired provider-picker defaults from $profile", (fixture) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const defaults = SharedKeybindings.DEFAULT_KEYBINDINGS;
+      yield* fs.writeFileString(
+        keybindingsConfigPath,
+        JSON.stringify([
+          {
+            key: "mod+shift+arrowup",
+            command: "modelPicker.previousProvider",
+            when: "modelPickerOpen",
+          },
+          ...defaults,
+          {
+            key: "mod+shift+arrowdown",
+            command: "modelPicker.nextProvider",
+            when: "modelPickerOpen",
+          },
+          ...fixture.otherRules,
+        ]),
+      );
+
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+
+      const { issues } = yield* keybindings.getSnapshot;
+      assert.deepEqual(
+        issues.map((issue) => issue.kind === "keybindings.invalid-entry" && issue.index),
+        fixture.invalidOffsets.map((offset) => defaults.length + offset),
+      );
+      const migrated = yield* fs.readFileString(keybindingsConfigPath);
+      assert.deepEqual(JSON.parse(migrated), [...defaults, ...fixture.otherRules]);
+
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      assert.equal(yield* fs.readFileString(keybindingsConfigPath), migrated);
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
   it.effect(
     "upserts missing default keybindings on startup without overriding existing command rules",
     () =>

@@ -121,6 +121,15 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   },
 ];
 
+function isRetiredProviderPickerDefault(entry: unknown): boolean {
+  if (!Predicate.isObject(entry) || Object.keys(entry).length !== 3) return false;
+  if (entry.when !== "modelPickerOpen") return false;
+  return (
+    (entry.command === "modelPicker.previousProvider" && entry.key === "mod+shift+arrowup") ||
+    (entry.command === "modelPicker.nextProvider" && entry.key === "mod+shift+arrowdown")
+  );
+}
+
 function keybindingShortcutContext(rule: KeybindingRule): string | null {
   const parsed = parseKeybindingShortcut(rule.key);
   if (!parsed) return null;
@@ -301,6 +310,8 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  const readConfigEntries = Effect.map(readRawConfig, decodeRawKeybindingsEntriesExit);
+
   // Entries this build cannot decode, such as a typo or a command from a newer
   // build, are written back unchanged so editing another shortcut keeps them.
   const loadWritableCustomKeybindingsConfig = Effect.fn(function* (): Effect.fn.Return<
@@ -335,19 +346,9 @@ const make = Effect.gen(function* () {
     });
   });
 
-  const loadRuntimeCustomKeybindingsConfig = Effect.fn(function* (): Effect.fn.Return<
-    {
-      readonly keybindings: readonly KeybindingRule[];
-      readonly issues: readonly ServerConfigIssue[];
-    },
-    KeybindingsConfigError
-  > {
-    if (!(yield* readConfigExists)) {
-      return { keybindings: [], issues: [] };
-    }
-
-    const rawConfig = yield* readRawConfig;
-    const decodedEntries = decodeRawKeybindingsEntriesExit(rawConfig);
+  const validateConfigEntries = Effect.fn("keybindings.validateConfigEntries")(function* (
+    decodedEntries: ReturnType<typeof decodeRawKeybindingsEntriesExit>,
+  ) {
     if (decodedEntries._tag === "Failure") {
       const detail = `expected JSON array (${Cause.pretty(decodedEntries.cause)})`;
       return {
@@ -438,12 +439,15 @@ const make = Effect.gen(function* () {
     );
   };
 
-  const loadConfigStateFromDisk = loadRuntimeCustomKeybindingsConfig().pipe(
-    Effect.map(({ keybindings, issues }) => ({
+  const loadConfigStateFromDisk = Effect.gen(function* () {
+    const { keybindings, issues } = (yield* readConfigExists)
+      ? yield* validateConfigEntries(yield* readConfigEntries)
+      : { keybindings: [], issues: [] };
+    return {
       keybindings: mergeWithDefaultKeybindings(compileResolvedKeybindingsConfig(keybindings)),
       issues,
-    })),
-  );
+    };
+  });
 
   const resolvedConfigCache = yield* Cache.makeWith<
     typeof resolvedConfigCacheKey,
@@ -497,7 +501,17 @@ const make = Effect.gen(function* () {
         return;
       }
 
-      const runtimeConfig = yield* loadRuntimeCustomKeybindingsConfig();
+      let configEntries = yield* readConfigEntries;
+      if (Exit.isSuccess(configEntries)) {
+        const retained = configEntries.value.filter(
+          (entry) => !isRetiredProviderPickerDefault(entry),
+        );
+        if (retained.length !== configEntries.value.length) {
+          yield* writeConfigAtomically(retained);
+          configEntries = Exit.succeed(retained);
+        }
+      }
+      const runtimeConfig = yield* validateConfigEntries(configEntries);
       if (runtimeConfig.issues.length > 0) {
         yield* Effect.logWarning(
           "skipping startup keybindings default sync because config has issues",
@@ -583,8 +597,8 @@ const make = Effect.gen(function* () {
           commands: skippedDefaults.map((rule) => rule.command),
         });
       }
-      if (defaultsToAppend.length > 0) {
-        yield* writeConfigAtomically([...defaultsToAppend, ...customConfig]);
+      if (defaultsToAppend.length > 0 && Exit.isSuccess(configEntries)) {
+        yield* writeConfigAtomically([...defaultsToAppend, ...configEntries.value]);
       }
       const settledLateDefaults = pendingLateDefaults.filter(
         (late) => !skippedDefaults.includes(late.rule),
