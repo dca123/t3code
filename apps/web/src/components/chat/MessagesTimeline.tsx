@@ -851,6 +851,32 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
   const viewportRef = useRef<TimelineViewport | null>(null);
   const navigateTimeline = () => viewportRef.current?.navigate({ releasesFollow: true });
+  const scrollToMessageStart = useStableCallback((messageId: MessageId) => {
+    const list = listRef.current;
+    const viewport = viewportRef.current;
+    if (!list || !viewport) return;
+    const row = rows.find((row) => row.kind === "message" && row.message.id === messageId);
+    if (!row) return;
+
+    const { scrollNode } = viewport;
+    const maxScrollTop = scrollNode.scrollHeight - scrollNode.clientHeight;
+    if (maxScrollTop <= 1) return;
+    if (maxScrollTop - scrollNode.scrollTop <= 1) {
+      const opening = scrollNode.querySelector(`[data-timeline-row-id="${CSS.escape(row.id)}"]`);
+      const top = scrollNode.getBoundingClientRect().top + TIMELINE_MINIMAP_TARGET_OFFSET;
+      // A short reply at the end can't move any higher. Keep following if the jump is a no-op.
+      if (opening && opening.getBoundingClientRect().top >= top - 1) return;
+    }
+
+    navigateTimeline();
+    scrollNode.focus({ preventScroll: true });
+    void list.scrollToKey({
+      key: row.id,
+      viewPosition: 0,
+      viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+      animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    });
+  });
   const restoreReady = restoringThreadPosition && rows.length > 0;
   // Z: syncs LegendList's scroll position with which thread it shows. The list
   // is not keyed per thread and reports no "new data" event, and the restore
@@ -1347,6 +1373,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         ? { draftTarget: citationDraftTarget ?? citationThreadRef, onCite: onCiteAssistantText }
         : null,
     onReplyToResponse,
+    scrollToMessageStart,
     listRef,
     timestampFormat,
     routeThreadKey,

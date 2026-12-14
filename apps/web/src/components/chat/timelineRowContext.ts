@@ -59,6 +59,7 @@ export interface TimelineRowSharedState {
   pageComments: { draftTarget: ComposerThreadTarget; onCite: CiteAssistantText } | null;
   /** Absent hides "Reply", as in the guest view. */
   onReplyToResponse: ((response: ResponseContextRecord) => boolean) | undefined;
+  scrollToMessageStart: (messageId: MessageId) => void;
   listRef: React.RefObject<LegendListRef | null>;
   timestampFormat: TimestampFormat;
   routeThreadKey: string;

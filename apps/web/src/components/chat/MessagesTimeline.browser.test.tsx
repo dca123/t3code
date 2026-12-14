@@ -1318,13 +1318,13 @@ describe("MessagesTimeline citations", () => {
       expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight * 3);
       expect(distanceFromEnd()).toBeLessThanOrEqual(2);
     });
-    const lastAnswer = screen.container.querySelector<HTMLElement>(
-      '[data-timeline-row-id="entry-select-assistant-15"]',
-    )!;
-    const answerBox = lastAnswer.getBoundingClientRect();
+    const answerBox = screen
+      .getByText(/^Answer 15 /)
+      .element()
+      .getBoundingClientRect();
     const box = viewport.getBoundingClientRect();
     const x = Math.round(answerBox.left + 60);
-    const startY = Math.round(Math.min(answerBox.bottom, box.bottom) - 30);
+    const startY = Math.round(Math.min(answerBox.bottom, box.bottom) - 8);
     const mouse = (
       type: "mousePressed" | "mouseMoved" | "mouseReleased",
       y: number,
