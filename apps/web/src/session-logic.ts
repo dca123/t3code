@@ -20,6 +20,7 @@ import { extractToolActivityPresentation } from "@t3tools/client-runtime/work-lo
 import { classifyToolActivity, collectToolFilePaths } from "@t3tools/shared/toolActivity";
 import { formatReadToolLabel, formatSearchToolLabel } from "@t3tools/shared/toolActivityCopy";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
+import { providerFailureWaits } from "@t3tools/shared/orchestrationV2ThreadError";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import type { McpAppReference } from "@t3tools/shared/mcpApp";
 import {
@@ -500,7 +501,7 @@ function projectedWorkEntry(
       return {
         ...common,
         ...presentation,
-        ...(item.failure.class === "usage_limit" && item.status !== "completed"
+        ...(providerFailureWaits(item.failure) && item.status !== "completed"
           ? { sourceActivityKind: "runtime.warning" }
           : item.retry === undefined
             ? { sourceActivityKind: "runtime.error" }

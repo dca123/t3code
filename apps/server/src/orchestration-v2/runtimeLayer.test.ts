@@ -12296,12 +12296,20 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
             (thread) => thread.id === threadId,
           )!;
           yield* orchestrator.dispatch(
-            limitRecoveryCommand(shell, true, DateTime.toEpochMillis(now))!,
+            limitRecoveryCommand(
+              { ...shell, autoResumeStreak: 0 },
+              true,
+              DateTime.toEpochMillis(now),
+            )!,
           );
           const armed = (yield* orchestrator.getShellSnapshot()).threads.find(
             (thread) => thread.id === threadId,
           )!;
-          scheduledResume = limitRecoveryCommand(armed, true, Date.parse(resetAt));
+          scheduledResume = limitRecoveryCommand(
+            { ...armed, autoResumeStreak: 0 },
+            true,
+            Date.parse(resetAt),
+          );
           assert.isNotNull(scheduledResume);
         }
         const resume = (suffix: string) => ({
@@ -12493,7 +12501,9 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
       const shell = (yield* orchestrator.getShellSnapshot()).threads.find(
         (thread) => thread.id === threadId,
       )!;
-      assert.isNull(limitRecoveryCommand(shell, false, DateTime.toEpochMillis(now)));
+      assert.isNull(
+        limitRecoveryCommand({ ...shell, autoResumeStreak: 0 }, false, DateTime.toEpochMillis(now)),
+      );
       if (scenario === "invalid-snooze") {
         const result = yield* orchestrator
           .dispatch({
@@ -12543,7 +12553,12 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
       }
       const snooze = scenario === "wake" || scenario === "cancel-resume-keep-snooze";
       const autoResume = scenario !== "wake";
-      const arm = limitRecoveryCommand(shell, autoResume, DateTime.toEpochMillis(now), snooze);
+      const arm = limitRecoveryCommand(
+        { ...shell, autoResumeStreak: 0 },
+        autoResume,
+        DateTime.toEpochMillis(now),
+        snooze,
+      );
       assert(arm?.type === "thread.metadata.update" && arm.limitRecovery != null);
       const automaticArm = {
         commandId: arm.commandId,
@@ -12591,7 +12606,13 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
         const stoppedShell = (yield* orchestrator.getShellSnapshot()).threads.find(
           (thread) => thread.id === threadId,
         )!;
-        assert.isNull(limitRecoveryCommand(stoppedShell, true, DateTime.toEpochMillis(now)));
+        assert.isNull(
+          limitRecoveryCommand(
+            { ...stoppedShell, autoResumeStreak: 0 },
+            true,
+            DateTime.toEpochMillis(now),
+          ),
+        );
         yield* orchestrator.autoArmLimitRecovery(automaticArm);
         assert.deepEqual((yield* orchestrator.getThreadProjection(threadId)).thread.limitRecovery, {
           runId: run.id,
@@ -12715,7 +12736,13 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
         });
         assert.isNull((yield* orchestrator.getThreadProjection(threadId)).thread.snoozedUntil);
       }
-      assert.isNull(limitRecoveryCommand(armedShell, true, DateTime.toEpochMillis(now)));
+      assert.isNull(
+        limitRecoveryCommand(
+          { ...armedShell, autoResumeStreak: 0 },
+          true,
+          DateTime.toEpochMillis(now),
+        ),
+      );
       yield* orchestrator.dispatch({
         type: "message.dispatch",
         commandId: CommandId.make(`recovery:early:${scenario}`),
@@ -12734,7 +12761,7 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
       );
       yield* TestClock.adjust("1 minute");
       const resume = limitRecoveryCommand(
-        armedShell,
+        { ...armedShell, autoResumeStreak: 0 },
         true,
         DateTime.toEpochMillis(yield* DateTime.now),
       );
@@ -12755,7 +12782,7 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
           (thread) => thread.id === threadId,
         )!;
         const freshResume = limitRecoveryCommand(
-          current,
+          { ...current, autoResumeStreak: 0 },
           true,
           DateTime.toEpochMillis(yield* DateTime.now),
         );
@@ -12819,10 +12846,12 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
               occurredAt: yield* DateTime.now,
               payload: {
                 ...error,
+                // A failure with no retry time; one that named a time would still wait for it.
                 failure: {
                   ...error.failure,
                   class: "provider_error",
                   message: "A replacement failure.",
+                  resetAt: null,
                 },
               },
             },
@@ -12843,7 +12872,7 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
           (thread) => thread.id === threadId,
         )!;
         const freshResume = limitRecoveryCommand(
-          rearmedShell,
+          { ...rearmedShell, autoResumeStreak: 0 },
           true,
           DateTime.toEpochMillis(yield* DateTime.now),
         );
@@ -12927,7 +12956,7 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
           (thread) => thread.id === threadId,
         )!;
         const retry = limitRecoveryCommand(
-          restartedShell,
+          { ...restartedShell, autoResumeStreak: 0 },
           true,
           DateTime.toEpochMillis(yield* DateTime.now),
         );
@@ -13011,7 +13040,11 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
           (row) => row.id === threadId,
         )!;
         assert.isDefined(rearmed);
-        const freshResume = limitRecoveryCommand(rearmed, true, DateTime.toEpochMillis(sweep.now));
+        const freshResume = limitRecoveryCommand(
+          { ...rearmed, autoResumeStreak: 0 },
+          true,
+          DateTime.toEpochMillis(sweep.now),
+        );
         assert.isNotNull(freshResume);
         yield* orchestrator.dispatch(freshResume!);
         assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).runs, 2);

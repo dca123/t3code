@@ -44,15 +44,35 @@ export function latestRootProviderFailureItem(
   return latest;
 }
 
+/**
+ * The run is held for its provider: a usage limit, known reset or not, or any failure that
+ * names when the provider accepts a retry (an overload's Retry-After). Quota-specific copy
+ * and actions still check `class === "usage_limit"`.
+ */
+export function providerFailureWaits(
+  failure: Pick<OrchestrationV2ProviderFailure, "class" | "resetAt"> | null | undefined,
+): boolean {
+  return failure?.class === "usage_limit" || failure?.resetAt != null;
+}
+
+/** The failure still describes the thread: a later session error supersedes it. */
+function currentThreadFailure(
+  failure: OrchestrationV2ProviderFailure | null,
+  sessionError: string | null,
+): OrchestrationV2ProviderFailure | null {
+  return sessionError !== null && sessionError !== failure?.message ? null : failure;
+}
+
 export function threadErrorSummary(
   failure: OrchestrationV2ProviderFailure | null,
   sessionError: string | null,
 ) {
-  const currentFailure =
-    sessionError !== null && sessionError !== failure?.message ? null : failure;
+  const currentFailure = currentThreadFailure(failure, sessionError);
   return {
-    usageLimitResetAt:
-      currentFailure?.class === "usage_limit" ? (currentFailure.resetAt ?? null) : null,
+    // Despite the wire name, any provider retry time: an overload's as well as a quota reset.
+    usageLimitResetAt: providerFailureWaits(currentFailure)
+      ? (currentFailure?.resetAt ?? null)
+      : null,
     lastError: sessionError ?? failure?.message ?? null,
     lastErrorClass: currentFailure?.class ?? null,
     lastErrorCode: currentFailure?.code ?? null,
@@ -103,24 +123,27 @@ export function runRanAfter(
   return end(run) === end(other) ? run.ordinal > other.ordinal : end(run) > end(other);
 }
 
-export function usageLimitBlockedRun(
+export function providerWaitBlockedRun(
   runs: ReadonlyArray<OrchestrationV2Run>,
   turnItems: ReadonlyArray<FailureScanTurnItem>,
   sessionError: string | null,
 ): OrchestrationV2Run | null {
   const executed = latestExecutedRun(runs);
   if (executed?.status !== "failed") return null;
-  const summary = threadErrorSummary(latestRootProviderFailure(executed, turnItems), sessionError);
-  return summary.lastErrorClass === "usage_limit" ? executed : null;
+  const failure = currentThreadFailure(
+    latestRootProviderFailure(executed, turnItems),
+    sessionError,
+  );
+  return providerFailureWaits(failure) ? executed : null;
 }
 
-/** Retains a limited run's outcome when higher-ordinal runs never started. */
-export function usageLimitRunPresentedAsLatest(
+/** Retains a waiting run's outcome when higher-ordinal runs never started. */
+export function providerWaitRunPresentedAsLatest(
   runs: ReadonlyArray<OrchestrationV2Run>,
   turnItems: ReadonlyArray<FailureScanTurnItem>,
   sessionError: string | null,
 ): OrchestrationV2Run | null {
-  const blocked = usageLimitBlockedRun(runs, turnItems, sessionError);
+  const blocked = providerWaitBlockedRun(runs, turnItems, sessionError);
   return blocked !== null && runs.some((run) => run.ordinal > blocked.ordinal) ? blocked : null;
 }
 

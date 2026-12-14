@@ -13731,5 +13731,9 @@
   "1a180dc37ee5efa9": "Continue in new thread",
   "f50d44b757378bba": "Select a shorter passage and try again.",
   "f3722f25e8b86480": "Delete comment",
-  "9135656bdc2736b5": "Choose which passage to comment on."
+  "9135656bdc2736b5": "Choose which passage to comment on.",
+  "efb83b45b68beec6": "Provider is busy. Retry manually.",
+  "2da88fb585ef7803": ["Provider is busy. Resumes ", ["date"], ", when it asked to retry."],
+  "6fb577d08e21cc78": ["Provider is busy. It asked to retry ", ["date"], "."],
+  "286da975bc68187c": "Resume at retry time"
 }

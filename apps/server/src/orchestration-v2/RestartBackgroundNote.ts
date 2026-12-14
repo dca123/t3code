@@ -14,7 +14,11 @@ import {
 import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentProjection";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
-import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import {
+  latestRootProviderFailure,
+  providerFailureWaits,
+  runRanAfter,
+} from "@t3tools/shared/orchestrationV2ThreadError";
 
 type Work = OrchestrationV2RestartCancelledBackgroundWork;
 type Attempt = Pick<OrchestrationV2RunAttempt, "id" | "runId">;
@@ -423,12 +427,12 @@ export function continuationStartRetryDelayMs(
   },
 ): number | undefined {
   if (!continuationFailedBeforePrompt(run, projection.providerTurns)) return;
-  // These fail the same way however often they start.
-  const failureClass = latestRootProviderFailure(run, projection.turnItems)?.class;
+  // These fail the same way however often they start; a provider wait resumes at its own time.
+  const failure = latestRootProviderFailure(run, projection.turnItems);
   if (
-    failureClass === "usage_limit" ||
-    failureClass === "permission_error" ||
-    failureClass === "validation_error"
+    providerFailureWaits(failure) ||
+    failure?.class === "permission_error" ||
+    failure?.class === "validation_error"
   )
     return;
   let failedStarts = 0;

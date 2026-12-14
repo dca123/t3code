@@ -79,7 +79,9 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
   }
   if (thread.remoteWorking) return "working";
   if (thread.runtime?.status === "failed") {
-    return thread.runtime.lastErrorClass === "usage_limit" ? "limited" : "failed";
+    if (thread.runtime.lastErrorClass === "usage_limit") return "limited";
+    // A busy provider named when to retry; T3 resumes the thread then.
+    return thread.runtime.usageLimitResetAt != null ? "waiting" : "failed";
   }
   return "ready";
 }

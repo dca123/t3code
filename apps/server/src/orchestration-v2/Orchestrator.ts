@@ -12,8 +12,9 @@ import {
   latestExecutedRun,
   latestRootProviderFailure,
   orchestrationV2WorktreePending,
+  providerFailureWaits,
   runRanAfter,
-  usageLimitBlockedRun,
+  providerWaitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadIssueKeysEqual } from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
@@ -1227,7 +1228,7 @@ function usageLimitHoldsQueue(
       latestSession = session;
     }
   }
-  const limited = usageLimitBlockedRun(
+  const limited = providerWaitBlockedRun(
     projection.runs.filter((run) => run.providerInstanceId === providerInstanceId),
     projection.turnItems,
     latestSession?.lastError ?? null,
@@ -5312,7 +5313,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ["runs", "runtimeRequests", "turnItems"],
         { turnItemTypes: ["error"] },
       );
-      const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
+      const run = providerWaitBlockedRun(projection.runs, projection.turnItems, null);
       const failure = latestRootProviderFailure(run, projection.turnItems);
       const resetMs = Date.parse(command.limitRecovery.resetAt);
       if (command.limitRecovery.snooze === true && resetMs <= DateTime.toEpochMillis(now)) {
@@ -5333,8 +5334,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         !Number.isFinite(resetMs) ||
         thread.archivedAt !== null ||
         run?.id !== command.limitRecovery.runId ||
-        failure?.class !== "usage_limit" ||
-        failure.resetAt !== command.limitRecovery.resetAt ||
+        !providerFailureWaits(failure) ||
+        failure?.resetAt !== command.limitRecovery.resetAt ||
         resetMs <= DateTime.toEpochMillis(run.completedAt ?? run.requestedAt) ||
         projection.runtimeRequests.some((request) => request.status === "pending")
       ) {
@@ -7952,7 +7953,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command.dispatchMode.type !== "start_immediately" ||
         source === undefined ||
         (source.status !== "interrupted" &&
-          !(source.status === "failed" && limited?.class === "usage_limit")) ||
+          !(source.status === "failed" && providerFailureWaits(limited))) ||
         latestExecutedRun(projection.runs)?.id !== source.id ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
@@ -7966,18 +7967,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
     if (command.usageLimitContinuationOfRunId !== undefined) {
-      const run = usageLimitBlockedRun(projection.runs, projection.turnItems, null);
+      const run = providerWaitBlockedRun(projection.runs, projection.turnItems, null);
       const failure = latestRootProviderFailure(run, projection.turnItems);
       const recovery = projection.thread.limitRecovery;
       const now = yield* DateTime.now;
       if (
         run?.id !== command.usageLimitContinuationOfRunId ||
-        failure?.class !== "usage_limit" ||
-        threadShellFromProjection(projection).lastErrorClass !== "usage_limit" ||
+        !providerFailureWaits(failure) ||
         !recovery?.autoResume ||
         recovery.requestId !== command.usageLimitRecoveryRequestId ||
         recovery.runId !== run.id ||
-        recovery.resetAt !== failure.resetAt ||
+        recovery.resetAt !== failure?.resetAt ||
+        // A later session error supersedes the wait.
+        threadShellFromProjection(projection).usageLimitResetAt !== recovery.resetAt ||
         Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
@@ -14751,8 +14753,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(mapDispatchError(input.command));
       const failure = latestRootProviderFailure(latest, turnItems);
       if (
-        failure?.class === "usage_limit" &&
-        failure.resetAt != null &&
+        failure?.resetAt != null &&
         Number.isFinite(Date.parse(failure.resetAt)) &&
         (recovery?.runId !== latest.id || recovery.resetAt !== failure.resetAt)
       ) {

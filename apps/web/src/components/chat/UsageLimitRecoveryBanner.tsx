@@ -26,6 +26,8 @@ import { copyAdminRequest } from "./ThreadErrorBanner";
 
 type RecoveryProps = {
   runId: RunId;
+  /** Why the provider asked to wait: a spent quota, or a busy provider that named a retry time. */
+  cause: "usage_limit" | "provider_busy";
   errorCode: string | null;
   resetAt: string | null;
   stoppedAt: string;
@@ -87,7 +89,7 @@ function usageLimitRecoveryBannerItem(
   props: RecoveryProps,
   resolve: MessageResolver = m,
 ): ComposerBannerStackItem {
-  const { runId, errorCode, resetAt, timestampFormat } = props;
+  const { runId, cause, errorCode, resetAt, timestampFormat } = props;
   const { canSchedule, resumes, displayAt } = limitRecoveryScheduleState(props);
   const resetAtMs = parseEpochMs(resetAt);
   const displayAtMs = parseEpochMs(displayAt);
@@ -111,6 +113,22 @@ function usageLimitRecoveryBannerItem(
           ? resolve(msg`Reset ${{ time: formattedTime }}`)
           : resolve(msg`Resets ${{ time: formattedTime }}`)
       : resolve(msg("Reset time unavailable; retry manually"));
+  if (cause === "provider_busy") {
+    return {
+      id: `usage-limit-recovery:${runId}`,
+      variant: "warning",
+      group: "environment",
+      icon: <GaugeIcon />,
+      title: resolve(msg("Provider is busy")),
+      description:
+        formattedTime === null
+          ? resolve(msg("Retry time unavailable; retry manually"))
+          : resumesUpcoming
+            ? resolve(msg`Resumes ${{ time: formattedTime }}, when the provider asked to retry`)
+            : resolve(msg`The provider asked to retry ${{ time: formattedTime }}`),
+      actions: recoveryActions,
+    };
+  }
   if (!chatGptLimit) {
     return {
       id: `usage-limit-recovery:${runId}`,
@@ -149,7 +167,14 @@ function usageLimitRecoveryBannerItem(
   };
 }
 
-function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: RecoveryProps) {
+function RecoveryActions({
+  runId,
+  cause,
+  resetAt,
+  recovery,
+  snoozedUntil,
+  onChange,
+}: RecoveryProps) {
   const gt = useGT();
   const [pending, setPending] = useState(false);
 
@@ -201,15 +226,20 @@ function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: R
             ? gt`Cancel auto-resume`
             : resetPassed
               ? gt`Resume now`
-              : gt`Resume at reset`}
+              : cause === "provider_busy"
+                ? gt`Resume at retry time`
+                : gt`Resume at reset`}
       </InlineButton>
-      <InlineButton
-        touchTarget="padded"
-        disabled={pending || (!snoozed && resetPassed)}
-        onClick={() => void toggle("snooze")}
-      >
-        {pending ? gt`Saving...` : snoozed ? gt`Wake now` : gt`Snooze until reset`}
-      </InlineButton>
+      {/* A busy provider's wait is minutes; snoozing the thread would only hide it. */}
+      {cause === "usage_limit" || snoozed ? (
+        <InlineButton
+          touchTarget="padded"
+          disabled={pending || (!snoozed && resetPassed)}
+          onClick={() => void toggle("snooze")}
+        >
+          {pending ? gt`Saving...` : snoozed ? gt`Wake now` : gt`Snooze until reset`}
+        </InlineButton>
+      ) : null}
     </span>
   );
 }

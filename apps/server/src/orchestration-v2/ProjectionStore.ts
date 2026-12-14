@@ -19,12 +19,13 @@ import type {
   OrchestrationV2SearchThreadResult,
   OrchestrationV2ThreadHistoryPage,
 } from "@t3tools/contracts";
+import { PROVIDER_BUSY_AUTO_RESUME_LIMIT } from "./providerWait.ts";
 import {
   latestRootProviderFailure,
   latestUnheldRun,
   runRanAfter,
   threadErrorSummary,
-  usageLimitRunPresentedAsLatest,
+  providerWaitRunPresentedAsLatest,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -235,7 +236,10 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   | "updatedAt"
   | "limitRecovery"
   | "snoozedUntil"
->;
+> & {
+  /** Automatic resumes in a row that led to this failure, counted up to the busy-provider cap. */
+  readonly autoResumeStreak: number;
+};
 
 export type ProjectionThreadPullRequests = Pick<
   OrchestrationV2AppThread,
@@ -2069,7 +2073,7 @@ export function threadShellFromProjection(
   // notifications and the relay keep presenting the user's last turn.
   const runs = projection.runs.filter((run) => !isSilentRunForShell(run, projection));
   const latestRun =
-    usageLimitRunPresentedAsLatest(
+    providerWaitRunPresentedAsLatest(
       runs,
       projection.turnItems,
       providerSession?.lastError ?? null,
@@ -6043,9 +6047,25 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           readonly completed_at: string | null;
           readonly failure_payload_json: string;
           readonly last_error: string | null;
+          readonly auto_resume_streak: number;
         }>`
           SELECT t.payload_json, r.run_id, r.completed_at,
             item.payload_json AS failure_payload_json,
+            (
+              -- Consecutive automatic resumes ending at this run, counted up to the cap.
+              WITH RECURSIVE chain(source_id, depth) AS (
+                SELECT json_extract(r.payload_json, '$.usageLimitContinuationOfRunId'), 1
+                WHERE json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') IS NOT NULL
+                UNION ALL
+                SELECT json_extract(source.payload_json, '$.usageLimitContinuationOfRunId'),
+                  chain.depth + 1
+                FROM chain
+                INNER JOIN orchestration_v2_projection_runs source ON source.run_id = chain.source_id
+                WHERE chain.depth < ${PROVIDER_BUSY_AUTO_RESUME_LIMIT}
+                  AND json_extract(source.payload_json, '$.usageLimitContinuationOfRunId') IS NOT NULL
+              )
+              SELECT COALESCE(MAX(depth), 0) FROM chain
+            ) AS auto_resume_streak,
             (
               SELECT json_extract(session.payload_json, '$.lastError')
               -- Keep bindings outermost: one provider instance can hold every session.
@@ -6082,19 +6102,18 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           WHERE t.deleted_at IS NULL
             -- The sweep runs every scheduler tick. Without this list the latest-run
             -- lookup above sorts every run of every thread, tens of milliseconds
-            -- for one long thread; only threads with a usage-limit failure qualify.
+            -- for one long thread; only threads with a timed provider wait qualify.
             AND t.thread_id IN (
               SELECT failure.thread_id FROM orchestration_v2_projection_turn_items failure
-              -- Spelled as in 099_BackgroundRecoveryIndexes so the partial index serves it.
+              -- Spelled as in 138_ProviderWaitRecoveryIndex so the partial index serves it.
               WHERE failure.type = 'error' AND failure.status = 'failed'
                 AND CASE WHEN json_valid(failure.payload_json) THEN
-                  json_extract(failure.payload_json, '$.failure.class') = 'usage_limit'
+                  json_extract(failure.payload_json, '$.failure.resetAt') IS NOT NULL
                   ELSE 0 END
             )
             AND t.archived_at IS NULL
             AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
             AND json_valid(item.payload_json)
-            AND json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
             AND json_extract(item.payload_json, '$.failure.resetAt') IS NOT NULL
             AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(COALESCE(r.completed_at, json_extract(t.payload_json, '$.updatedAt')))
             AND (
@@ -6116,6 +6135,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 AND (
                   ${booleanInt(options.autoResume)}
                   OR (${booleanInt(options.snooze)} AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)}))
+                  -- A busy provider's own retry time resumes without a setting.
+                  OR json_extract(item.payload_json, '$.failure.class') IS NOT 'usage_limit'
                 )
                 -- A subagent of a settled, archived or deleted parent is abandoned work.
                 AND NOT EXISTS (
@@ -6144,10 +6165,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             item.type === "error" ? item.failure : null,
             row.last_error,
           );
-          if (summary.lastErrorClass !== "usage_limit") continue;
+          if (summary.usageLimitResetAt === null) continue;
           candidates.push({
             id: thread.id,
             status: "failed",
+            autoResumeStreak: row.auto_resume_streak,
             lastErrorClass: summary.lastErrorClass,
             usageLimitResetAt: summary.usageLimitResetAt,
             latestRunId: RunId.make(row.run_id),
@@ -11368,11 +11390,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           const blockingFailure = yield* decodeTurnItemPayload(
             row.blocking_failure_payload_json,
           ).pipe(Effect.orElseSucceed(() => null));
+          const blockingSummary = threadErrorSummary(
+            blockingFailure?.type === "error" ? blockingFailure.failure : null,
+            row.last_error,
+          );
           const blocksQueue =
-            threadErrorSummary(
-              blockingFailure?.type === "error" ? blockingFailure.failure : null,
-              row.last_error,
-            ).lastErrorClass === "usage_limit";
+            blockingSummary.lastErrorClass === "usage_limit" ||
+            blockingSummary.usageLimitResetAt !== null;
           if (blocksQueue && blockingFailure !== null) {
             terminalFailureItem = blockingFailure;
             latestRunId = RunId.make(row.blocking_run_id);

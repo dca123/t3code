@@ -15,6 +15,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
+import { PROVIDER_BUSY_AUTO_RESUME_LIMIT } from "./providerWait.ts";
 
 it.effect("idle sweeps skip SQL until the next wake time or a relevant event", () =>
   Effect.gen(function* () {
@@ -88,6 +89,7 @@ const failedThread = (failedAgoMs: number, resetAgoMs: number) => {
     pendingRuntimeRequest: null,
     limitRecovery: null,
     snoozedUntil: null,
+    autoResumeStreak: 0,
   };
   return candidate;
 };
@@ -103,5 +105,19 @@ describe("limitRecoveryCommand arming", () => {
     const thread = failedThread(6 * HOUR_MS, HOUR_MS);
     const arm = limitRecoveryCommand(thread, true, nowMs);
     assert.equal(arm?.type, "thread.metadata.update");
+  });
+
+  it("arms a busy provider's retry time without the usage-limit settings, up to the cap", () => {
+    const busy = (autoResumeStreak: number) => ({
+      ...failedThread(60_000, -6 * 60_000),
+      lastErrorClass: "provider_error" as const,
+      autoResumeStreak,
+    });
+    const arm = limitRecoveryCommand(busy(0), false, nowMs, true);
+    assert.deepInclude(arm?.type === "thread.metadata.update" ? arm.limitRecovery : null, {
+      autoResume: true,
+      snooze: false,
+    });
+    assert.isNull(limitRecoveryCommand(busy(PROVIDER_BUSY_AUTO_RESUME_LIMIT), true, nowMs, true));
   });
 });

@@ -74,6 +74,7 @@ import {
   formatSearchToolLabel,
 } from "@t3tools/shared/toolActivityCopy";
 import { claudeResumeCompactionAge } from "@t3tools/shared/claudeCompaction";
+import { providerFailureWaits } from "@t3tools/shared/orchestrationV2ThreadError";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { truncate } from "@t3tools/shared/String";
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
@@ -528,8 +529,7 @@ function itemIsProminent(item: OrchestrationV2TurnItem): boolean {
 function itemStatus(item: OrchestrationV2TurnItem): ThreadFeedActivity["status"] {
   if (item.type === "notification") return item.outcome === "failed" ? "failure" : null;
   if (item.type === "error") {
-    if (item.status === "failed")
-      return item.failure.class === "usage_limit" ? "neutral" : "failure";
+    if (item.status === "failed") return providerFailureWaits(item.failure) ? "neutral" : "failure";
     return item.status === "completed" ? "success" : "neutral";
   }
   if (!itemIsToolLike(item)) return null;
@@ -627,7 +627,7 @@ function itemIcon(item: OrchestrationV2TurnItem): ThreadFeedActivity["icon"] {
     case "run_interrupt_result":
       return "stop";
     case "error":
-      return item.failure.class === "usage_limit"
+      return providerFailureWaits(item.failure)
         ? item.status === "completed"
           ? "check"
           : "warning"
@@ -1141,7 +1141,7 @@ function toFeedActivity(
     toolLike: itemIsToolLike(item),
     prominent: itemIsProminent(item) || (item.type === "error" && item.status === "failed"),
     status:
-      item.type === "error" && item.failure.class === "usage_limit"
+      item.type === "error" && providerFailureWaits(item.failure)
         ? itemStatus(item)
         : workEntryDisplayIndicatesToolFailure(workEntry)
           ? "failure"

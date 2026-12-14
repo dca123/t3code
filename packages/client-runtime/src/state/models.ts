@@ -115,6 +115,19 @@ export interface ThreadRunSummary {
   };
 }
 
+/**
+ * The failed run is held for its provider: a usage limit, or a failure that named when the
+ * provider accepts a retry (`usageLimitResetAt` carries any provider retry time).
+ */
+export function runtimeAwaitsProvider(
+  runtime: Pick<ThreadRuntimeSummary, "status" | "lastErrorClass" | "usageLimitResetAt"> | null,
+): boolean {
+  return (
+    runtime?.status === "failed" &&
+    (runtime.lastErrorClass === "usage_limit" || runtime.usageLimitResetAt != null)
+  );
+}
+
 export interface ThreadRuntimeSummary {
   readonly status: OrchestrationV2RunStatus | "idle";
   readonly activeRunId: RunId | null;

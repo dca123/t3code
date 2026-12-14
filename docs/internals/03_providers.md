@@ -105,7 +105,9 @@ Traps that have broken multiple adapters:
   session.
 - **Terminal settlement.** Every terminal path (completion, Stop, provider error, process exit) must
   settle open tool calls, subagents, and pending requests.
-- **Usage limits.** Classify quota/rate-limit errors as `usage_limit` (with reset time when
-  available) rather than generic failures.
+- **Usage limits and retry times.** Classify quota/rate-limit errors as `usage_limit` rather than
+  generic failures. Put any time the provider says a retry can succeed (a quota reset, an
+  overload's `Retry-After`) in `failure.resetAt`, whatever the class: recovery keys on that
+  time (`providerFailureWaits`), while quota copy keys on the class.
 - **Symlinked workspaces.** Test symlinked paths (such as macOS `/tmp`); providers that compare
   canonical paths break if cwd handling disagrees.

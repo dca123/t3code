@@ -5,6 +5,7 @@ import {
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { projectedCitationComments } from "@t3tools/shared/citationSkillMentions";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
+import { providerRetryAfterMs } from "./providerRetryAfter.ts";
 
 export const PI_T3_MCP_EXTENSION_FILENAME = "pi-t3-mcp-extension.ts";
 
@@ -16,6 +17,7 @@ export const T3_PI_RUNTIME_MODE_ENV = "T3_PI_RUNTIME_MODE";
 export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
 export const PI_T3_COMMAND_WAIT_WIDGET = "t3-command-wait";
+export const PI_T3_PROVIDER_RETRY_AFTER_WIDGET = "t3-provider-retry-after";
 
 // These tools trigger file-change approvals, bypassed by Auto-accept edits.
 export const PI_FILE_CHANGE_TOOLS = ["edit", "write"] as const;
@@ -31,6 +33,7 @@ import * as NodeURL from "node:url";
 import { Type } from "typebox";
 
 const projectedCitationComments = ${projectedCitationComments.toString()};
+const providerRetryAfterMs = ${providerRetryAfterMs.toString()};
 
 const URL_ENV = ${JSON.stringify(T3_MCP_URL_ENV)};
 const TOKEN_ENV = ${JSON.stringify(T3_MCP_BEARER_ENV)};
@@ -42,6 +45,7 @@ const ORCHESTRATION_INSTRUCTIONS = ${JSON.stringify(T3_CODE_ORCHESTRATION_INSTRU
 const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_INSTRUCTIONS)};
 const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
 const COMMAND_WAIT_WIDGET = ${JSON.stringify(PI_T3_COMMAND_WAIT_WIDGET)};
+const PROVIDER_RETRY_AFTER_WIDGET = ${JSON.stringify(PI_T3_PROVIDER_RETRY_AFTER_WIDGET)};
 const PROTOCOL = "2025-06-18";
 const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "ls"]);
 const FILE_CHANGE_TOOLS = new Set(${JSON.stringify(PI_FILE_CHANGE_TOOLS)});
@@ -419,6 +423,23 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       return { ...message, content: next };
     });
     if (changed) return { messages };
+  });
+
+  // Pi turns a provider error into text and drops its Retry-After. T3 holds the thread until
+  // then, so report the wait from the raw response (an HTTP error) or stream event (a proxy
+  // that streams an upstream error inside an HTTP 200).
+  const reportRetryAfter = (source: unknown, ctx: ExtensionContext) => {
+    const delayMs = providerRetryAfterMs(source, Date.now());
+    if (delayMs !== null && delayMs > 0) {
+      ctx.ui.setWidget(PROVIDER_RETRY_AFTER_WIDGET, [JSON.stringify({ delayMs })]);
+    }
+  };
+  pi.on("after_provider_response", (event, ctx) => {
+    if (event.status >= 400) reportRetryAfter(event, ctx);
+  });
+  pi.on("provider_stream_event", (event, ctx) => {
+    const data = event.data as { type?: unknown } | null;
+    if (data?.type === "error" || data?.type === "response.failed") reportRetryAfter(data, ctx);
   });
 
   pi.on("before_provider_request", (event, ctx) => {

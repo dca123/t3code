@@ -353,7 +353,10 @@ export function makeProviderFailure(input: {
     message: message || DEFAULT_PROVIDER_FAILURE_MESSAGE,
     code,
     retryable: requestTooLarge ? false : (input.retryable ?? null),
-    ...(input.class === "usage_limit" &&
+    // A permission or validation failure fails the same way at any time.
+    ...(input.class !== "permission_error" &&
+    input.class !== "validation_error" &&
+    !requestTooLarge &&
     input.resetAt != null &&
     Number.isFinite(Date.parse(input.resetAt))
       ? { resetAt: DateTime.formatIso(DateTime.makeUnsafe(input.resetAt)) }

@@ -13,7 +13,7 @@ import {
   type OrchestrationV2RuntimeRequest,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { usageLimitBlockedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+import { providerWaitBlockedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { describe, expect, it } from "vite-plus/test";
 
 import { v2Projection } from "./orchestrationV2TestFixtures.ts";
@@ -234,7 +234,7 @@ describe("thread execution presentation", () => {
       completedAt: now,
     };
     expect(
-      usageLimitBlockedRun([failed, queued, cancelledQueued], projection.turnItems, null)?.id,
+      providerWaitBlockedRun([failed, queued, cancelledQueued], projection.turnItems, null)?.id,
     ).toBe(failed.id);
     expect(
       deriveThreadRuntime({ ...projection, runs: [failed, queued, cancelledQueued] }),

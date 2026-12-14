@@ -3,6 +3,7 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { limitRecoveryOwnsSnooze } from "@t3tools/client-runtime/state/thread-execution";
+import { runtimeAwaitsProvider } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
   CHATGPT_USAGE_LIMIT_CODE,
@@ -62,10 +63,12 @@ export function UsageLimitRecoveryCard({
   if (
     thread.runtime?.status !== "failed" ||
     // Older servers report ChatGPT sharing limits as provider errors.
-    (thread.runtime.lastErrorClass !== "usage_limit" && !chatGptLimit) ||
+    (!runtimeAwaitsProvider(thread.runtime) && !chatGptLimit) ||
     !runId
   )
     return null;
+  // A busy provider named its own retry time; quota copy and ChatGPT actions don't apply.
+  const providerBusy = thread.runtime.lastErrorClass !== "usage_limit" && !chatGptLimit;
   const resumes = canSchedule && scheduled;
   const resumesUpcoming = resumes && !displayPassed;
   const shownAt = resumesUpcoming ? displayAt : resetAt;
@@ -175,13 +178,19 @@ export function UsageLimitRecoveryCard({
               : gt`You've reached your workspace's limit for using your ChatGPT plan in other apps. Copy a request to ask your workspace admin for increased usage limits.`
             : chatGptLimit
               ? (resetText ?? gt`Review your usage settings in ChatGPT.`)
-              : resetDate !== null
-                ? resumesUpcoming
-                  ? gt`Usage limit reached. Resumes ${{ date: resetDate }}.`
-                  : resetPassed
-                    ? gt`Usage limit reached. Reset ${{ date: resetDate }}.`
-                    : gt`Usage limit reached. Resets ${{ date: resetDate }}.`
-                : gt`Usage limit reached. The provider did not report a reset time. Retry manually when your limit is available.`}
+              : providerBusy
+                ? resetDate === null
+                  ? gt`Provider is busy. Retry manually.`
+                  : resumesUpcoming
+                    ? gt`Provider is busy. Resumes ${{ date: resetDate }}, when it asked to retry.`
+                    : gt`Provider is busy. It asked to retry ${{ date: resetDate }}.`
+                : resetDate !== null
+                  ? resumesUpcoming
+                    ? gt`Usage limit reached. Resumes ${{ date: resetDate }}.`
+                    : resetPassed
+                      ? gt`Usage limit reached. Reset ${{ date: resetDate }}.`
+                      : gt`Usage limit reached. Resets ${{ date: resetDate }}.`
+                  : gt`Usage limit reached. The provider did not report a reset time. Retry manually when your limit is available.`}
         </Text>
         {chatGptLimit || canSchedule ? (
           // The margins cancel the 44pt touch height so the links sit 8pt under the text.
@@ -202,16 +211,20 @@ export function UsageLimitRecoveryCard({
                       ? gt`Cancel auto-resume`
                       : resetPassed
                         ? gt`Resume now`
-                        : gt`Resume at reset`
+                        : providerBusy
+                          ? gt`Resume at retry time`
+                          : gt`Resume at reset`
                   }
                   disabled={pending}
                   onPress={() => void toggle("resume")}
                 />
-                <RecoveryAction
-                  label={snoozed ? gt`Wake now` : gt`Snooze until reset`}
-                  disabled={pending || (!snoozed && resetPassed)}
-                  onPress={() => void toggle("snooze")}
-                />
+                {!providerBusy || snoozed ? (
+                  <RecoveryAction
+                    label={snoozed ? gt`Wake now` : gt`Snooze until reset`}
+                    disabled={pending || (!snoozed && resetPassed)}
+                    onPress={() => void toggle("snooze")}
+                  />
+                ) : null}
               </>
             ) : null}
           </View>

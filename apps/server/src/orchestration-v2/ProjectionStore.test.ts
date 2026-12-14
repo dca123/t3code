@@ -8504,9 +8504,12 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         for (const shell of [memoryShell, sqlShell]) {
           assert.equal(shell.lastError, lastError);
           assert.equal(shell.lastErrorClass, lastErrorClass);
+          // A provider error that named a retry time waits for it like a usage limit.
           assert.equal(
             shell.usageLimitResetAt,
-            lastErrorClass === "usage_limit" ? "2099-01-01T00:00:00.000Z" : null,
+            lastErrorClass === "usage_limit" || lastErrorClass === "provider_error"
+              ? "2099-01-01T00:00:00.000Z"
+              : null,
           );
         }
         assert.isNull(shells.threads.find((row) => row.id === otherThreadId)!.lastErrorClass);
@@ -8516,10 +8519,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           snooze: false,
         });
         const candidate = candidates.find((row) => row.id === threadId);
-        if (lastErrorClass === "usage_limit") {
+        if (lastErrorClass === "usage_limit" || lastErrorClass === "provider_error") {
           assert.deepEqual(candidate, {
             id: sqlShell.id,
             status: sqlShell.status,
+            autoResumeStreak: 0,
             lastErrorClass: sqlShell.lastErrorClass,
             usageLimitResetAt: sqlShell.usageLimitResetAt,
             latestRunId: sqlShell.latestRunId,

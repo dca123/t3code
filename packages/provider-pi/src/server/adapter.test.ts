@@ -57,7 +57,10 @@ import {
 } from "./adapter.ts";
 import { makePiRpcConnection, type PiRpcRecord } from "./rpc.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
-import { PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_T3_PROVIDER_RETRY_AFTER_WIDGET,
+  PI_T3_SERVICE_TIER_COMMAND,
+} from "./mcpExtensionSource.ts";
 import { turnItemOutputText } from "../../../client-runtime/src/work-log/itemDetail.ts";
 
 const layerTest = Layer.mergeAll(
@@ -5203,6 +5206,67 @@ describe("PiAdapterV2", () => {
           terminal.retry?.attempt === 3 &&
           terminal.retry.maxAttempts === 3 &&
           terminal.retryStartedAt === firstRetry.turnItem.startedAt,
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("holds for the provider's retry time instead of Pi's shorter backoff", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime, takeEvent } = yield* openRuntime(fake);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread);
+      yield* fake.takeRequest("prompt");
+      // Pi's order, recorded from Pi 1.10: the extension reports the provider's response
+      // before Pi opens the assistant message that ends in the error.
+      yield* fake.emit({ type: "agent_start" });
+      yield* fake.emit({
+        type: "extension_ui_request",
+        id: "retry-after",
+        method: "setWidget",
+        widgetKey: PI_T3_PROVIDER_RETRY_AFTER_WIDGET,
+        widgetLines: [JSON.stringify({ delayMs: 368_000 })],
+      });
+      yield* fake.emit({ type: "message_start", message: { role: "assistant", content: [] } });
+      yield* fake.emit({
+        type: "message_end",
+        message: {
+          role: "assistant",
+          content: [],
+          stopReason: "error",
+          errorMessage:
+            "Codex error: Our servers are currently overloaded. Please try again later.",
+        },
+      });
+      const before = yield* DateTime.now;
+      yield* fake.emit({
+        type: "auto_retry_start",
+        attempt: 1,
+        maxAttempts: 3,
+        delayMs: 2_000,
+        errorMessage: "Codex error: Our servers are currently overloaded. Please try again later.",
+      });
+      yield* fake.takeRequest("abort_retry");
+      yield* fake.emit({
+        type: "auto_retry_end",
+        success: false,
+        attempt: 1,
+        finalError: "Retry cancelled",
+      });
+      yield* fake.emit({ type: "agent_settled" });
+
+      const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
+      assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "failed");
+      const failure = terminal.type === "turn.terminal" ? terminal.failure : null;
+      assert.include(failure?.message, "overloaded");
+      assert.equal(failure?.class, "provider_error");
+      assert.isAtLeast(
+        Date.parse(failure?.resetAt ?? "") - DateTime.toEpochMillis(before),
+        367_000,
       );
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );

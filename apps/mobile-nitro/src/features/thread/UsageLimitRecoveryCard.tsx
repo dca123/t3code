@@ -2,6 +2,7 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { limitRecoveryOwnsSnooze } from "@t3tools/client-runtime/state/thread-execution";
+import { runtimeAwaitsProvider } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
   CHATGPT_USAGE_LIMIT_CODE,
@@ -71,10 +72,12 @@ export function UsageLimitRecoveryCard(props: {
   if (
     thread.runtime?.status !== "failed" ||
     // Older servers report ChatGPT sharing limits as provider errors.
-    (thread.runtime.lastErrorClass !== "usage_limit" && !chatGptLimit) ||
+    (!runtimeAwaitsProvider(thread.runtime) && !chatGptLimit) ||
     !runId
   )
     return null;
+  // A busy provider named its own retry time; quota copy and ChatGPT actions don't apply.
+  const providerBusy = thread.runtime.lastErrorClass !== "usage_limit" && !chatGptLimit;
   const resumesUpcoming = canSchedule && scheduled && !displayPassed;
   const shownAt = resumesUpcoming ? displayAt : resetAt;
   const resetDate = shownAt ? formatResetDate(shownAt) : null;
@@ -153,17 +156,23 @@ export function UsageLimitRecoveryCard(props: {
         )
     : chatGptLimit
       ? (resetText ?? m(msg("Review your usage settings in ChatGPT.")))
-      : resetDate !== null
-        ? resumesUpcoming
-          ? m(msg`Usage limit reached. Resumes ${{ date: resetDate }}.`)
-          : resetPassed
-            ? m(msg`Usage limit reached. Reset ${{ date: resetDate }}.`)
-            : m(msg`Usage limit reached. Resets ${{ date: resetDate }}.`)
-        : m(
-            msg(
-              "Usage limit reached. The provider did not report a reset time. Retry manually when your limit is available.",
-            ),
-          );
+      : providerBusy
+        ? resetDate === null
+          ? m(msg("Provider is busy. Retry manually."))
+          : resumesUpcoming
+            ? m(msg`Provider is busy. Resumes ${{ date: resetDate }}, when it asked to retry.`)
+            : m(msg`Provider is busy. It asked to retry ${{ date: resetDate }}.`)
+        : resetDate !== null
+          ? resumesUpcoming
+            ? m(msg`Usage limit reached. Resumes ${{ date: resetDate }}.`)
+            : resetPassed
+              ? m(msg`Usage limit reached. Reset ${{ date: resetDate }}.`)
+              : m(msg`Usage limit reached. Resets ${{ date: resetDate }}.`)
+          : m(
+              msg(
+                "Usage limit reached. The provider did not report a reset time. Retry manually when your limit is available.",
+              ),
+            );
 
   return (
     <View
@@ -210,16 +219,20 @@ export function UsageLimitRecoveryCard(props: {
                       ? m(msg("Cancel auto-resume"))
                       : resetPassed
                         ? m(msg("Resume now"))
-                        : m(msg("Resume at reset"))
+                        : providerBusy
+                          ? m(msg("Resume at retry time"))
+                          : m(msg("Resume at reset"))
                   }
                   disabled={pending}
                   onPress={() => void toggle("resume")}
                 />
-                <RecoveryAction
-                  label={snoozed ? m(msg("Wake now")) : m(msg("Snooze until reset"))}
-                  disabled={pending || (!snoozed && resetPassed)}
-                  onPress={() => void toggle("snooze")}
-                />
+                {!providerBusy || snoozed ? (
+                  <RecoveryAction
+                    label={snoozed ? m(msg("Wake now")) : m(msg("Snooze until reset"))}
+                    disabled={pending || (!snoozed && resetPassed)}
+                    onPress={() => void toggle("snooze")}
+                  />
+                ) : null}
               </>
             ) : null}
           </View>

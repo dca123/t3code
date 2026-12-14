@@ -11,19 +11,25 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
+import { PROVIDER_BUSY_AUTO_RESUME_LIMIT } from "./providerWait.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
 export const MAX_OVERDUE_ARM_MS = 24 * 60 * 60 * 1000;
 
 export function limitRecoveryCommand(
   thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
-  autoResume: boolean,
+  usageLimitAutoResume: boolean,
   nowMs: number,
-  snooze = false,
+  usageLimitSnooze = false,
 ): OrchestrationV2Command | null {
+  // A busy provider named its own retry time, so waiting for it costs nothing.
+  const providerBusy = thread.lastErrorClass !== "usage_limit";
+  const autoResume = providerBusy
+    ? thread.autoResumeStreak < PROVIDER_BUSY_AUTO_RESUME_LIMIT
+    : usageLimitAutoResume;
+  const snooze = !providerBusy && usageLimitSnooze;
   if (
     thread.status !== "failed" ||
-    thread.lastErrorClass !== "usage_limit" ||
     !thread.latestRunId ||
     !thread.usageLimitResetAt ||
     thread.archivedAt !== null ||

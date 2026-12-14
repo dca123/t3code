@@ -3,8 +3,9 @@ import {
   latestRootProviderFailure,
   latestRootProviderFailureItem,
   latestUnheldRun,
+  providerFailureWaits,
   threadErrorSummary,
-  usageLimitRunPresentedAsLatest,
+  providerWaitRunPresentedAsLatest,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
   isOrchestrationV2WorkActive,
@@ -47,6 +48,7 @@ import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import * as DateTime from "effect/DateTime";
 
 import {
+  runtimeAwaitsProvider,
   threadRuntimeIsActive,
   type ThreadRunSummary,
   type ThreadRuntimeSummary,
@@ -258,7 +260,7 @@ function presentedUsageLimitRun(
   const providerSession = projection.providerSessions.findLast(
     (session) => session.providerInstanceId === projection.thread.providerInstanceId,
   );
-  return usageLimitRunPresentedAsLatest(
+  return providerWaitRunPresentedAsLatest(
     projection.runs,
     projection.turnItems,
     providerSession?.lastError ?? null,
@@ -503,14 +505,14 @@ export function deriveResumableRunId(
     ThreadStructure,
     "runs" | "turnItems" | "attempts" | "providerTurns" | "providerThreads" | "providerSessions"
   >,
-  runtime: Pick<ThreadStructureRuntime, "lastErrorClass"> | null,
+  runtime: Pick<ThreadStructureRuntime, "status" | "lastErrorClass" | "usageLimitResetAt"> | null,
 ): RunId | null {
   const run = latestExecutedRun(projection.runs);
   const resumable =
     run?.status === "interrupted" ||
     (run?.status === "failed" &&
-      runtime?.lastErrorClass === "usage_limit" &&
-      latestRootProviderFailure(run, projection.turnItems)?.class === "usage_limit");
+      runtimeAwaitsProvider(runtime) &&
+      providerFailureWaits(latestRootProviderFailure(run, projection.turnItems)));
   if (!resumable) return null;
   // Without native resume the server can only resend a message the provider never received.
   if (
@@ -652,8 +654,8 @@ const PROVIDER_LIMIT_NOTICE =
   /^(?:You[’']ve hit your (?:(?:5-hour|session|weekly|usage) )?limit|You[’']re out of extra usage|Claude AI usage limit reached)(?: · resets (?:[1-9]|1[0-2])(?::[0-5]\d)?(?:am|pm)(?: \([A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*\))?)?\.?$/i;
 
 /**
- * The timeline rows that repeat a usage-limit pause while its recovery notice shows: the run's
- * limit failure, Claude's pause notices, and the provider's own limit message. They return to
+ * The timeline rows that repeat a provider wait while its recovery notice shows: the run's
+ * waiting failure, Claude's pause notices, and the provider's own limit message. They return to
  * history once another run executes.
  */
 export function deriveUsageLimitNoticeRows(
@@ -661,7 +663,7 @@ export function deriveUsageLimitNoticeRows(
 ): UsageLimitNoticeRows | null {
   const runtime = deriveThreadStructureRuntime(projection);
   const run = presentedLatestRun(projection);
-  if (runtime?.status !== "failed" || runtime.lastErrorClass !== "usage_limit" || run === null) {
+  if (!runtimeAwaitsProvider(runtime) || run === null) {
     return null;
   }
   const failure = latestRootProviderFailure(run, projection.turnItems);
@@ -673,7 +675,7 @@ export function deriveUsageLimitNoticeRows(
       item.type === "error" &&
       item.status === "failed" &&
       item.nodeId === run.rootNodeId &&
-      item.failure.class === "usage_limit"
+      providerFailureWaits(item.failure)
     ) {
       itemIds.add(item.id);
       if (item.failure === failure) failedProviderTurnId = item.providerTurnId;

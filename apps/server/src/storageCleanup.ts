@@ -193,7 +193,7 @@ function threadIdle(
   );
 }
 
-// A run held for its usage-limit reset has its work still ahead of it, and a
+// A run held for its provider's retry time has its work still ahead of it, and a
 // fresh worktree would otherwise look unchanged and be removed before it runs.
 function heldForLimitRecovery(
   thread: OrchestrationV2ThreadShell,
@@ -202,7 +202,6 @@ function heldForLimitRecovery(
 ): boolean {
   if (
     thread.status !== "failed" ||
-    thread.lastErrorClass !== "usage_limit" ||
     !thread.usageLimitResetAt ||
     thread.archivedAt !== null ||
     thread.settledOverride === "settled"
@@ -222,6 +221,8 @@ function heldForLimitRecovery(
     now - resetMs > MAX_OVERDUE_ARM_MS
   )
     return false;
+  // A busy provider's wait arms without a setting (UsageLimitRecoveryWorker).
+  if (thread.lastErrorClass !== "usage_limit") return true;
   return settings.autoResumeLimitedThreads || (settings.snoozeLimitedThreads && resetMs > now);
 }
 

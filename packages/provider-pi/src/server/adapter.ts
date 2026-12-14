@@ -83,6 +83,7 @@ import {
 import {
   PI_FILE_CHANGE_TOOLS,
   PI_T3_COMMAND_WAIT_WIDGET,
+  PI_T3_PROVIDER_RETRY_AFTER_WIDGET,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
 import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
@@ -359,6 +360,13 @@ interface PiProviderRetryState {
   readonly itemOrdinal: number;
 }
 
+/** The provider's retry time, as the failure fields that let T3 hold the thread until then. */
+function providerRetryFields(turn: Pick<ActivePiTurn, "providerRetryAt">) {
+  return turn.providerRetryAt === null
+    ? {}
+    : { retryable: true, resetAt: DateTime.formatIso(turn.providerRetryAt) };
+}
+
 function compactionTitle(status: PiCompactionStatus): string {
   switch (status) {
     case "running":
@@ -404,6 +412,8 @@ interface ActivePiTurn {
   manualCompactInFlight: boolean;
   activeCompaction: PiCompactionState | null;
   activeProviderRetry: PiProviderRetryState | null;
+  /** When the provider said the current request may be retried, reported before its error. */
+  providerRetryAt: DateTime.Utc | null;
   failure: ReturnType<typeof makeProviderFailure> | null;
   rejectedPromptFailure: ReturnType<typeof makeProviderFailure> | null;
   /** Steers Pi queued in send order; it reads them at a step boundary, after running tools return. */
@@ -2390,6 +2400,26 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           yield* updateCommandWait(event);
           return;
         }
+        if (
+          event["type"] === "extension_ui_request" &&
+          event["method"] === "setWidget" &&
+          event["widgetKey"] === PI_T3_PROVIDER_RETRY_AFTER_WIDGET
+        ) {
+          const turn = threadState?.activeTurn ?? null;
+          const lines = event["widgetLines"];
+          const report =
+            Array.isArray(lines) && typeof lines[0] === "string" && lines[0].length <= 1_000
+              ? Option.getOrUndefined(decodePiJson(lines[0]))
+              : undefined;
+          const delayMs = recordNumber(report, "delayMs");
+          // A day bounds a malformed or hostile value; usage resets report their own times.
+          if (turn !== null && delayMs !== undefined && delayMs > 0 && delayMs <= 86_400_000) {
+            turn.providerRetryAt = DateTime.add(yield* DateTime.now, {
+              milliseconds: Math.ceil(delayMs),
+            });
+          }
+          return;
+        }
         if (event["type"] === "t3.extension_status_reset") {
           const reset = extensionStatusReset;
           if (reset !== null && event["reset"] === reset) {
@@ -2480,6 +2510,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             turn.sawAgentActivity = true;
             turn.nativeAborted = false;
             turn.settleProbeGeneration += 1;
+            // Each attempt starts here. The extension reports its retry time when the provider
+            // answers, before Pi opens the assistant message that ends in the error.
+            turn.providerRetryAt = null;
             return;
           }
           case "message_start": {
@@ -2552,6 +2585,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               turn.failure = makeProviderFailure({
                 message: recordString(message, "errorMessage") ?? "Pi reported a model error.",
                 class: "provider_error",
+                ...providerRetryFields(turn),
               });
             }
             return;
@@ -2654,7 +2688,21 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               message: recordString(event, "errorMessage") ?? "Pi provider request failed.",
               class: "provider_error",
               retryable: true,
+              ...providerRetryFields(turn),
             });
+            // Pi's own backoff would retry before the provider's time and fail again. End the
+            // turn instead; T3 holds the thread and resumes it when the provider asked.
+            if (
+              turn.providerRetryAt !== null &&
+              DateTime.toEpochMillis(turn.providerRetryAt) >
+                DateTime.toEpochMillis(emittedAt) + retryDelayMs
+            ) {
+              turn.failure = failure;
+              yield* request({ type: "abort_retry" }, 2_000).pipe(
+                Effect.ignore,
+                Effect.forkIn(scope),
+              );
+            }
             const current = turn.activeProviderRetry;
             const providerRetry = {
               retry: { attempt, maxAttempts, retryDelayMs },
@@ -2690,11 +2738,17 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               turn.failure = null;
               return;
             }
-            const failure = makeProviderFailure({
-              message: recordString(event, "finalError") ?? "Pi auto-retry failed.",
-              class: "provider_error",
-              retryable: false,
-            });
+            // Aborting Pi's backoff for the provider's retry time ends the chain as "Retry
+            // cancelled"; the failure that carried the time still describes the turn.
+            const failure =
+              turn.providerRetryAt !== null && turn.failure?.resetAt != null
+                ? turn.failure
+                : makeProviderFailure({
+                    message: recordString(event, "finalError") ?? "Pi auto-retry failed.",
+                    class: "provider_error",
+                    retryable: false,
+                    ...providerRetryFields(turn),
+                  });
             const attempt = Math.max(1, Math.trunc(recordNumber(event, "attempt") ?? 1));
             const current = turn.activeProviderRetry;
             const providerRetry = {
@@ -3730,6 +3784,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               manualCompactInFlight: compactCommand !== null,
               activeCompaction: null,
               activeProviderRetry: null,
+              providerRetryAt: null,
               failure: null,
               rejectedPromptFailure: null,
               unreadSteers: [],

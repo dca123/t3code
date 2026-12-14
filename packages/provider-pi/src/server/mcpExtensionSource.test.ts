@@ -7,7 +7,11 @@ import * as NodeVM from "node:vm";
 import { assert, describe, it } from "@effect/vitest";
 import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 
-import { PI_T3_MCP_EXTENSION_SOURCE, PI_T3_SERVICE_TIER_COMMAND } from "./mcpExtensionSource.ts";
+import {
+  PI_T3_MCP_EXTENSION_SOURCE,
+  PI_T3_PROVIDER_RETRY_AFTER_WIDGET,
+  PI_T3_SERVICE_TIER_COMMAND,
+} from "./mcpExtensionSource.ts";
 import { loadMcpBridge } from "./mcpBridge.testkit.ts";
 
 it.each([
@@ -813,5 +817,45 @@ describe("Pi skill references", () => {
     ]) {
       assert.isUndefined(await hook({ text }, { ui: { notify: assert.fail } }));
     }
+  });
+});
+
+describe("provider retry times", () => {
+  type ProviderHook = (event: unknown, ctx: unknown) => void;
+  const reported = async (hook: string, event: unknown) => {
+    const bridge = await loadMcpBridge();
+    const widgets: Array<readonly [string, ReadonlyArray<string>]> = [];
+    const handler = bridge.handlers.get(hook) as unknown as ProviderHook;
+    handler(event, {
+      ui: { setWidget: (key: string, lines: string[]) => widgets.push([key, lines]) },
+    });
+    return widgets.map(([key, lines]) => [key, JSON.parse(lines[0]!)]);
+  };
+
+  // CLIProxyAPI streams an upstream overload inside an HTTP 200; Pi keeps only its message.
+  it("reports the wait from a streamed error's upstream headers", async () => {
+    const event = {
+      type: "error",
+      error: {
+        message: "Our servers are currently overloaded. Please try again later.",
+        code: "server_is_overloaded",
+        headers: { "retry-after": "368", "retry-after-ms": "368000" },
+      },
+    };
+    assert.deepEqual(
+      await reported("provider_stream_event", { type: "provider_stream_event", data: event }),
+      [[PI_T3_PROVIDER_RETRY_AFTER_WIDGET, { delayMs: 368_000 }]],
+    );
+  });
+
+  it("reports the wait from an HTTP error's Retry-After and ignores successes", async () => {
+    assert.deepEqual(
+      await reported("after_provider_response", { status: 503, headers: { "Retry-After": "90" } }),
+      [[PI_T3_PROVIDER_RETRY_AFTER_WIDGET, { delayMs: 90_000 }]],
+    );
+    assert.deepEqual(
+      await reported("after_provider_response", { status: 200, headers: { "retry-after": "90" } }),
+      [],
+    );
   });
 });

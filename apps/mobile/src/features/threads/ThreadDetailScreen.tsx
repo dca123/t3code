@@ -1,5 +1,6 @@
 import { ChildThreadApprovals } from "./ChildThreadApprovals";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { runtimeAwaitsProvider } from "@t3tools/client-runtime/state/models";
 import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useSidebarWorkspaceTabs } from "../layout/workspace/useSystemWorkspaceTabBar";
 import { useWorkspaceTabs } from "../layout/workspace/WorkspaceTabsContext";
@@ -728,11 +729,9 @@ function ThreadDetailBody(
   const lifecycleSnoozed =
     snoozed &&
     !limitRecoveryOwnsSnooze({
-      runId:
-        props.selectedThread.runtime?.status === "failed" &&
-        props.selectedThread.runtime.lastErrorClass === "usage_limit"
-          ? props.selectedThread.latestRun?.runId
-          : null,
+      runId: runtimeAwaitsProvider(props.selectedThread.runtime)
+        ? props.selectedThread.latestRun?.runId
+        : null,
       resetAt: props.selectedThread.runtime?.usageLimitResetAt,
       recovery: props.selectedThread.limitRecovery,
       snoozedUntil,

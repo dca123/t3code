@@ -3176,7 +3176,11 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         const childShell = Effect.map(orchestrator.getShellSnapshot(), (snapshot) =>
           snapshot.threads.find((thread) => thread.id === child.childThreadId),
         );
-        const arm = limitRecoveryCommand((yield* childShell)!, true, DateTime.toEpochMillis(now));
+        const arm = limitRecoveryCommand(
+          { ...(yield* childShell)!, autoResumeStreak: 0 },
+          true,
+          DateTime.toEpochMillis(now),
+        );
         assert(arm?.type === "thread.metadata.update" && arm.limitRecovery != null);
         yield* orchestrator.autoArmLimitRecovery({
           commandId: arm.commandId,
@@ -3185,7 +3189,7 @@ it.layer(Layer.merge(layerTest, ProviderContinuationRequests.layer))(
         });
         yield* TestClock.adjust("1 minute");
         const resume = limitRecoveryCommand(
-          (yield* childShell)!,
+          { ...(yield* childShell)!, autoResumeStreak: 0 },
           true,
           DateTime.toEpochMillis(yield* DateTime.now),
         );
