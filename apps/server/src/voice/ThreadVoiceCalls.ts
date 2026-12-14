@@ -36,6 +36,7 @@ import { liveConversation, speakableAppends } from "./LiveConversation.ts";
 import * as ThreadVoiceCallLog from "./ThreadVoiceCallLog.ts";
 import { threadVoiceContext, openLessonQuestion } from "./ThreadVoiceContext.ts";
 import { delegatedSubtraction } from "./VoiceCalculator.ts";
+import { checkReply, numericCardKey, spokenNumber } from "./VoiceTutorCheck.ts";
 
 type CallConnection = {
   readonly enabled: boolean;
@@ -75,6 +76,7 @@ type Answer = {
 type Completion = { readonly type: "completion"; readonly epoch: number; readonly answer: Answer };
 type Exercise = { readonly type: "exercise"; readonly card: NonNullable<Answer["card"]> };
 type Approval = { readonly type: "approval"; readonly id: string };
+type Correction = { readonly type: "correction"; readonly turn: number; readonly text: string };
 const isApproval = Schema.is(ProviderRequestKind);
 const emptyAnswer: Answer = { text: "", card: null };
 
@@ -93,6 +95,11 @@ const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const random = yield* SecureRandom.SecureRandom;
   const lessonCards = yield* LessonCards;
+  // Experimental: a classifier key file turns on checking the voice's verdicts against the card.
+  const tutorCheckKeyPath = yield* Config.String("T3CODE_VOICE_TUTOR_CHECK_KEY_PATH").pipe(
+    Config.withDefault(""),
+    Effect.orElseSucceed(() => ""),
+  );
   const fileContext = yield* Effect.context<
     FileSystem.FileSystem | Path.Path | SecureRandom.SecureRandom
   >();
@@ -125,7 +132,23 @@ const make = Effect.gen(function* () {
     const openQuestion = openLessonQuestion({ thread, recent: recent.items });
     const log = yield* logs.open(input).pipe(Effect.mapError(GptLiveCall.connectionFailure));
     const conversation = liveConversation();
-    const pending = yield* Queue.bounded<LiveEvent | Completion | Approval | Exercise>(128);
+    const pending = yield* Queue.bounded<LiveEvent | Completion | Approval | Exercise | Correction>(
+      128,
+    );
+    const tutorCheckKey =
+      lessonCards === null || !tutorCheckKeyPath
+        ? ""
+        : yield* Context.get(fileContext, FileSystem.FileSystem)
+            .readFileString(tutorCheckKeyPath)
+            .pipe(
+              Effect.map((key) => key.trim()),
+              Effect.catch(() =>
+                Effect.logWarning("Voice tutor check key is unreadable").pipe(Effect.as("")),
+              ),
+            );
+    let lessonKey: ReturnType<typeof numericCardKey> = null;
+    let learnerTurn = 0;
+    let attempt: { turn: number; text: string; value: number } | null = null;
     const scope = yield* Scope.Scope;
     let active: { delegationId: string; generation: number; epoch: number } | null = null;
     const started = new Map<string, DateTime.Utc>();
@@ -252,6 +275,7 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(GptLiveCall.connectionFailure));
       yield* log({ direction: "local", event: "card-sent", cardId: card.id });
       appendedCards.add(card.id);
+      lessonKey = numericCardKey(card.text);
       yield* Effect.logDebug("Thread voice sent a lesson card");
     });
 
@@ -342,6 +366,45 @@ const make = Effect.gen(function* () {
       );
     });
 
+    // Runs after the reply was heard: it repairs a wrong verdict, it can't prevent one.
+    const checkVerdict = Effect.fn("ThreadVoiceCalls.checkVerdict")(function* (reply: string) {
+      const learner = attempt;
+      const key = lessonKey;
+      attempt = null;
+      if (learner === null || key === null) return;
+      yield* Effect.tryPromise({
+        try: (signal) =>
+          checkReply({
+            key: tutorCheckKey,
+            question: key.question,
+            correct: learner.value === key.value,
+            learner: learner.text,
+            value: learner.value,
+            reply,
+            signal,
+          }),
+        catch: () => "verifier-request-failed" as const,
+      }).pipe(
+        Effect.timeoutOption("2 seconds"),
+        Effect.flatMap((result) => {
+          const verdict = result._tag === "Some" ? result.value : ({ type: "timeout" } as const);
+          return Effect.logInfo("Voice tutor checked reply", { verdict: verdict.type }).pipe(
+            Effect.andThen(
+              verdict.type === "correction"
+                ? Queue.offer(pending, {
+                    type: "correction",
+                    turn: learner.turn,
+                    text: verdict.text,
+                  })
+                : Effect.void,
+            ),
+          );
+        }),
+        Effect.catch(() => Effect.logWarning("Voice tutor check unavailable")),
+        Effect.forkIn(scope),
+      );
+    });
+
     const readFrames = Effect.gen(function* () {
       while (true) {
         const frames = yield* live.reader.pull.pipe(Effect.mapError(GptLiveCall.connectionFailure));
@@ -428,6 +491,13 @@ const make = Effect.gen(function* () {
             break;
           case "transcript": {
             if (!event.text) break;
+            if (tutorCheckKey && event.role === "user") {
+              learnerTurn += 1;
+              const value = event.complete ? spokenNumber(event.text) : null;
+              attempt = value === null ? null : { turn: learnerTurn, text: event.text, value };
+            }
+            if (tutorCheckKey && event.role === "assistant" && event.complete)
+              yield* checkVerdict(event.text);
 
             yield* record({ ...event, id: MessageId.make(`voice:${input.callId}:${event.id}`) });
             break;
@@ -460,6 +530,16 @@ const make = Effect.gen(function* () {
           }
           case "exercise": {
             yield* appendExercise(event.card);
+            break;
+          }
+          case "correction": {
+            // The learner has moved on; correcting an older answer would interrupt them.
+            if (event.turn !== learnerTurn) {
+              yield* Effect.logInfo("Voice tutor dropped a stale correction");
+              break;
+            }
+            yield* speak(null, conversation.generation(), event.text);
+            yield* log({ direction: "local", event: "tutor-correction" });
             break;
           }
         }

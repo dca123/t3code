@@ -132,7 +132,7 @@ function redactFrame(frame: string | Uint8Array) {
 type LogInput = typeof ThreadVoiceLogInput.Type;
 type LogRecord =
   | { readonly direction: "received" | "sent"; readonly frame: string | Uint8Array }
-  | { readonly direction: "local"; readonly event: "created" | "connected" }
+  | { readonly direction: "local"; readonly event: "created" | "connected" | "tutor-correction" }
   | { readonly direction: "local"; readonly event: "card-sent"; readonly cardId: string };
 
 function encodeLogRecord(at: string, record: LogRecord) {
