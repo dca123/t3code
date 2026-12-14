@@ -360,7 +360,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   onFocusEffort?: () => void;
   /** Closes the list column, inside the popup's fixed height. */
   listFooter?: ReactNode;
-  onAddProvider?: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -772,13 +771,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onRequestClose={onRequestClose}
               onOpenProviderSetup={onOpenProviderSetup}
             />
-            {props.onAddProvider ? (
-              <div className="shrink-0 border-t border-border/70 px-3 py-1.5">
-                <InlineButton onClick={props.onAddProvider}>
-                  <T>Add provider</T>
-                </InlineButton>
-              </div>
-            ) : null}
             {props.listFooter}
           </div>
         </Combobox>
