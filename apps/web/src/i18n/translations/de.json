@@ -10270,40 +10270,11 @@
   "d0caab10e0d663f5": ["Modell ", ["label"]],
   "fb5da2e7b41533ea": [["provider"], " einrichten"],
   "b89a621d9a9fe022": "Anbietereinrichtung öffnen",
-  "d410bd202b803e05": "Favoriten",
   "d7ed4bbe19b84933": ["Modell: ", ["name"]],
-  "2ca3de6595dfc9f1": [
-    ["provider"],
-    " ist in diesem Thread nicht verfügbar. Starte einen neuen Thread, um den Anbieter zu wechseln."
-  ],
   "23272f8283b03525": "Modelle durchsuchen...",
-  "7c8d8879807f87f4": "Weniger anzeigen",
-  "31339673e5f0d894": "Mehr anzeigen",
-  "15d6b137becbec62": "Nicht verfügbar",
-  "0b22b1c734847fe6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Modell"],
-        "other": [["count"], " Modelle"]
-      }
-    ]
-  ],
-  "08434be2072a0dad": "Noch keine Favoriten",
   "a6979d1580d6e58e": "Projektmodelle werden durchsucht...",
   "1c0ea80db888744e": "Keine Modelle gefunden",
   "1b4fa45dbaca4b1d": "Anbietereinstellungen",
-  "573648d51e8407c4": [["label"], ": In den Einstellungen deaktiviert."],
-  "4133fd562fbb0859": [["label"], ": Nicht verfügbar. ", ["message"]],
-  "bb351f81dd72771f": [["label"], ": Eingeschränkt. ", ["message"]],
-  "6017236e639518e9": [["label"], ": Nicht bereit. ", ["message"]],
-  "cb675b95853cbb90": [["label"], ": Nicht verfügbar."],
-  "81665d075454d4f3": [["label"], ": Eingeschränkt."],
-  "c4c0a9a5a182aa6b": [["label"], ": Nicht bereit."],
-  "c77fb2068a5a56ec": "Anbieter",
-  "df0b1926f0b24578": "Anbieter hinzufügen",
-  "3b205a1c17c06fbd": "Favoriten",
   "1a0c999db1e9896a": "Anbieter hinzufügen",
   "d567966a45ff32be": "Arbeit der Subagenten",
   "4740c38b2edd194d": "Nur lesen. Diese Subagenten können keine Nachrichten annehmen.",
@@ -15954,6 +15925,7 @@
   "bdd4f321d5e8a584": "Die Aktualisierung der Einstellungen ist fehlgeschlagen.",
   "6b2748dff14da0f2": "Anbieterinstanz hinzugefügt",
   "2d287723ff1c491a": [["provider"], "-Instanz '", ["instanceId"], "' wurde hinzugefügt."],
+  "df0b1926f0b24578": "Anbieter hinzufügen",
   "c269e209043238c5": "Mehr anzeigen",
   "f26ff5861e819ae9": "Weitere Anbieter",
   "b52d5696e3dd83ca": "Manuell eingeben",
@@ -17662,8 +17634,6 @@
   "9885c51393e9dc11": "Chat: Suchen",
   "8d71d280ab32e12a": "Editor: Favoriten öffnen",
   "7966c09e415a4f70": "Modellauswahl: Umschalten",
-  "3f1877579ffd92cf": "Modellauswahl: Vorheriger Anbieter",
-  "b378cb91ae2cc187": "Modellauswahl: Nächster Anbieter",
   "7e162f5e585f704e": "Thread: Stoppen",
   "fc6b079f314157b8": "Thread: Vorheriger",
   "1c49865d3474a6fc": "Thread: Nächster",
@@ -18449,6 +18419,16 @@
   "c7e606cf784c839f": "Modelle filtern",
   "9a2449c6baaee57c": "Alle aktivieren",
   "6b1b2a61ea19e415": "Alle deaktivieren",
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Modell"],
+        "other": [["count"], " Modelle"]
+      }
+    ]
+  ],
   "d418eea30fe3a72c": [
     [
       "count",
@@ -18471,6 +18451,7 @@
   ],
   "984d1a8ef47aef2a": "Keine passenden Modelle.",
   "a75d7b59cdac8aa8": "Für diesen Anbieter wurden noch keine Modelle gemeldet.",
+  "d410bd202b803e05": "Favoriten",
   "3771eea5f0948aef": "Alle",
   "b6fe0eff47b6e3ff": "In der Auswahl ausgeblendet",
   "97b6b88a5ee56086": "Hinzufügen",
@@ -18585,6 +18566,8 @@
     ["environment"],
     " anzeigen, aber ihre Einstellungen nicht ändern."
   ],
+  "23edbdb92f4c841e": "In der Modellauswahl anzeigen",
+  "db11dd6aa5c71997": "Diese Einstellung ändert nur die Modellauswahl auf diesem Gerät. Agenten können den Anbieter weiterhin nutzen.",
   "9445febcf106dd58": "Diese Anbieterinstanz ist auf diesem Gerät nicht mehr verfügbar.",
   "414fa5c5df73621c": "Keine Anbieter konfiguriert.",
   "caba0d2991f8a230": "Erweitert",
@@ -21429,6 +21412,7 @@
   "009cca2f3dd7fb4d": "Chat",
   "057b5e3a90013be0": "Diffs & Pull Requests",
   "6cc80e231e32f6d3": "Tastenkürzel",
+  "c77fb2068a5a56ec": "Anbieter",
   "c1d65ff684515b18": "Geplante Aufgaben",
   "6d094f19f872ffda": "Tools",
   "d539069ef50b4453": "Versionskontrolle & Issues",

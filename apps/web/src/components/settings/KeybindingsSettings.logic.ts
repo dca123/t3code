@@ -542,8 +542,7 @@ const COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "chat.find": msg("Chat: Find"),
   "editor.openFavorite": msg("Editor: Open Favorite"),
   "modelPicker.toggle": msg("Model Picker: Toggle"),
-  "modelPicker.previousProvider": msg("Model Picker: Previous Provider"),
-  "modelPicker.nextProvider": msg("Model Picker: Next Provider"),
+
   "thread.stop": msg("Thread: Stop"),
   "thread.previous": msg("Thread: Previous"),
   "thread.next": msg("Thread: Next"),

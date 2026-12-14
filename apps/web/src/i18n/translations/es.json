@@ -10173,40 +10173,11 @@
   "d0caab10e0d663f5": ["Modelo ", ["label"]],
   "fb5da2e7b41533ea": ["Configurar ", ["provider"]],
   "b89a621d9a9fe022": "Abrir la configuración del proveedor",
-  "d410bd202b803e05": "Favoritos",
   "d7ed4bbe19b84933": ["Modelo: ", ["name"]],
-  "2ca3de6595dfc9f1": [
-    ["provider"],
-    " no está disponible en este hilo. Inicia un hilo nuevo para cambiar de proveedor."
-  ],
   "23272f8283b03525": "Buscar modelos...",
-  "7c8d8879807f87f4": "Mostrar menos",
-  "31339673e5f0d894": "Mostrar más",
-  "15d6b137becbec62": "No disponible",
-  "0b22b1c734847fe6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " modelo"],
-        "other": [["count"], " modelos"]
-      }
-    ]
-  ],
-  "08434be2072a0dad": "Aún no hay favoritos",
   "a6979d1580d6e58e": "Buscando modelos del proyecto...",
   "1c0ea80db888744e": "No se encontraron modelos",
   "1b4fa45dbaca4b1d": "Ajustes del proveedor",
-  "573648d51e8407c4": [["label"], ": desactivado en los ajustes."],
-  "4133fd562fbb0859": [["label"], ": no disponible. ", ["message"]],
-  "bb351f81dd72771f": [["label"], ": limitado. ", ["message"]],
-  "6017236e639518e9": [["label"], ": no está listo. ", ["message"]],
-  "cb675b95853cbb90": [["label"], ": no disponible."],
-  "81665d075454d4f3": [["label"], ": limitado."],
-  "c4c0a9a5a182aa6b": [["label"], ": no está listo."],
-  "c77fb2068a5a56ec": "Proveedores",
-  "df0b1926f0b24578": "Añadir proveedor",
-  "3b205a1c17c06fbd": "Favoritos",
   "1a0c999db1e9896a": "Añadir proveedor",
   "d567966a45ff32be": "Trabajo del subagente",
   "4740c38b2edd194d": "Solo lectura. Estos subagentes no pueden recibir mensajes.",
@@ -15888,6 +15859,7 @@
   "bdd4f321d5e8a584": "Falló la actualización de los ajustes.",
   "6b2748dff14da0f2": "Instancia del proveedor añadida",
   "2d287723ff1c491a": ["Se añadió la instancia '", ["instanceId"], "' de ", ["provider"], "."],
+  "df0b1926f0b24578": "Añadir proveedor",
   "c269e209043238c5": "Mostrar más",
   "f26ff5861e819ae9": "Más proveedores",
   "b52d5696e3dd83ca": "Introducir manualmente",
@@ -17570,8 +17542,6 @@
   "9885c51393e9dc11": "Chat: buscar",
   "8d71d280ab32e12a": "Editor: abrir favorito",
   "7966c09e415a4f70": "Selector de modelos: alternar",
-  "3f1877579ffd92cf": "Selector de modelos: proveedor anterior",
-  "b378cb91ae2cc187": "Selector de modelos: proveedor siguiente",
   "7e162f5e585f704e": "Hilo: detener",
   "fc6b079f314157b8": "Hilo: anterior",
   "1c49865d3474a6fc": "Hilo: siguiente",
@@ -18361,6 +18331,16 @@
   "c7e606cf784c839f": "Filtrar modelos",
   "9a2449c6baaee57c": "Activar todos",
   "6b1b2a61ea19e415": "Desactivar todos",
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " modelo"],
+        "other": [["count"], " modelos"]
+      }
+    ]
+  ],
   "d418eea30fe3a72c": [
     [
       "count",
@@ -18383,6 +18363,7 @@
   ],
   "984d1a8ef47aef2a": "Ningún modelo coincide.",
   "a75d7b59cdac8aa8": "Este proveedor aún no ha informado de ningún modelo.",
+  "d410bd202b803e05": "Favoritos",
   "3771eea5f0948aef": "Todos",
   "b6fe0eff47b6e3ff": "Oculto en el selector",
   "97b6b88a5ee56086": "Añadir",
@@ -18501,6 +18482,8 @@
     ["environment"],
     ", pero no cambiar sus ajustes."
   ],
+  "23edbdb92f4c841e": "Mostrar en el selector de modelos",
+  "db11dd6aa5c71997": "Esto solo cambia los modelos que puedes elegir en este dispositivo. Los agentes pueden seguir usando este proveedor.",
   "9445febcf106dd58": "Esta instancia del proveedor ya no está disponible en este dispositivo.",
   "414fa5c5df73621c": "No hay proveedores configurados.",
   "caba0d2991f8a230": "Avanzado",
@@ -21340,6 +21323,7 @@
   "009cca2f3dd7fb4d": "Chat",
   "057b5e3a90013be0": "Diffs y pull requests",
   "6cc80e231e32f6d3": "Atajos de teclado",
+  "c77fb2068a5a56ec": "Proveedores",
   "c1d65ff684515b18": "Tareas programadas",
   "6d094f19f872ffda": "Herramientas",
   "d539069ef50b4453": "Control de versiones e issues",

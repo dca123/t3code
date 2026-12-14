@@ -3,6 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -129,14 +131,17 @@ const piDiscoverySpawner = (
     readonly version?: string;
     readonly state?: unknown;
     readonly authCheck?: string | undefined;
+    readonly composerModelIds?: ReadonlyArray<string>;
     /** Without `--no-approve`, print a project-trust dialog and exit 0 as Pi 1.x does. */
     readonly startupDialog?: boolean;
     /** What `--no-approve` lists once project-local extensions are skipped. */
     readonly declinedProjectInventory?: unknown;
   } = {},
 ) =>
-  Effect.succeed(
-    ChildProcessSpawner.make((command) => {
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    return ChildProcessSpawner.make((command) => {
       const args = ChildProcess.isStandardCommand(command) ? command.args : [];
       if (args.includes("--version")) {
         return Effect.succeed(processHandle({ stdout: `pi ${options.version ?? "0.84.3"}\n` }));
@@ -159,7 +164,7 @@ const piDiscoverySpawner = (
           processHandle({ stderr: 'Error: Unknown provider "demo".', exitCode: 1 }),
         );
       }
-      return piRpcProcess(
+      const process = piRpcProcess(
         args.includes("--no-extensions")
           ? extensionFreeInventory
           : args.includes("--no-approve") && options.declinedProjectInventory !== undefined
@@ -168,8 +173,17 @@ const piDiscoverySpawner = (
         args.includes("--no-extensions") ? onExtensionFreeModelRequest : Effect.void,
         options.state,
       );
-    }),
-  );
+      const extensionIndex = args.indexOf("--extension");
+      const extension = extensionIndex >= 0 ? args[extensionIndex + 1] : undefined;
+      if (typeof extension !== "string" || options.composerModelIds === undefined) return process;
+      return fs
+        .writeFileString(
+          path.join(path.dirname(extension), "scope.json"),
+          encodeJsonLine(options.composerModelIds),
+        )
+        .pipe(Effect.andThen(process));
+    });
+  });
 
 const settings = {
   enabled: true,
@@ -324,30 +338,35 @@ describe("PiProvider", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("marks models that only load with Pi extensions as unusable for text generation", () =>
-    Effect.gen(function* () {
-      const spawner = yield* piDiscoverySpawner(
-        {
-          models: [
-            { provider: "anthropic", id: "claude-sonnet-4" },
-            { provider: "demo", id: "demo-model" },
+  it.effect(
+    "publishes Pi's composer scope separately from the full inventory and text generation support",
+    () =>
+      Effect.gen(function* () {
+        const spawner = yield* piDiscoverySpawner(
+          {
+            models: [
+              { provider: "anthropic", id: "claude-sonnet-4" },
+              { provider: "demo", id: "demo-model" },
+            ],
+          },
+          { models: [{ provider: "anthropic", id: "claude-sonnet-4" }] },
+          Effect.void,
+          { composerModelIds: ["demo/demo-model"] },
+        );
+        const snapshot = yield* checkPiProviderStatus(settings).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        );
+        assert.deepEqual(
+          snapshot.models.map((model) => [model.slug, model.supportsTextGeneration]),
+          [
+            ["default", undefined],
+            ["anthropic/claude-sonnet-4", undefined],
+            ["demo/demo-model", false],
           ],
-        },
-        { models: [{ provider: "anthropic", id: "claude-sonnet-4" }] },
-      );
-      const snapshot = yield* checkPiProviderStatus(settings).pipe(
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-      );
-      assert.deepEqual(
-        snapshot.models.map((model) => [model.slug, model.supportsTextGeneration]),
-        [
-          ["default", undefined],
-          ["anthropic/claude-sonnet-4", undefined],
-          ["demo/demo-model", false],
-        ],
-      );
-      assert.equal(snapshot.supportsTextGeneration, undefined);
-    }).pipe(Effect.provide(NodeServices.layer)),
+        );
+        assert.equal(snapshot.supportsTextGeneration, undefined);
+        assert.deepEqual(snapshot.composerModelIds, ["demo/demo-model"]);
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect("advertises a model's service tiers beside its thinking levels", () =>

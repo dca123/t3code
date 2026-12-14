@@ -10020,40 +10020,11 @@
   "d0caab10e0d663f5": ["Model ", ["label"]],
   "fb5da2e7b41533ea": ["Set up ", ["provider"]],
   "b89a621d9a9fe022": "Open provider setup",
-  "d410bd202b803e05": "Favorites",
   "d7ed4bbe19b84933": ["Model: ", ["name"]],
-  "2ca3de6595dfc9f1": [
-    ["provider"],
-    " is unavailable in this thread. Start a new thread to switch providers."
-  ],
   "23272f8283b03525": "Search models...",
-  "7c8d8879807f87f4": "Show less",
-  "31339673e5f0d894": "Show more",
-  "15d6b137becbec62": "Unavailable",
-  "0b22b1c734847fe6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " model"],
-        "other": [["count"], " models"]
-      }
-    ]
-  ],
-  "08434be2072a0dad": "No favorites yet",
   "a6979d1580d6e58e": "Searching project models...",
   "1c0ea80db888744e": "No models found",
   "1b4fa45dbaca4b1d": "Provider settings",
-  "573648d51e8407c4": [["label"], ": Disabled in settings."],
-  "4133fd562fbb0859": [["label"], ": Unavailable. ", ["message"]],
-  "bb351f81dd72771f": [["label"], ": Limited. ", ["message"]],
-  "6017236e639518e9": [["label"], ": Not ready. ", ["message"]],
-  "cb675b95853cbb90": [["label"], ": Unavailable."],
-  "81665d075454d4f3": [["label"], ": Limited."],
-  "c4c0a9a5a182aa6b": [["label"], ": Not ready."],
-  "c77fb2068a5a56ec": "Providers",
-  "df0b1926f0b24578": "Add provider",
-  "3b205a1c17c06fbd": "Favorites",
   "1a0c999db1e9896a": "Add provider",
   "d567966a45ff32be": "Subagent work",
   "4740c38b2edd194d": "Read only. These subagents cannot take messages.",
@@ -15699,6 +15670,7 @@
   "bdd4f321d5e8a584": "The settings update failed.",
   "6b2748dff14da0f2": "Provider instance added",
   "2d287723ff1c491a": [["provider"], " instance '", ["instanceId"], "' was added."],
+  "df0b1926f0b24578": "Add provider",
   "c269e209043238c5": "Show more",
   "f26ff5861e819ae9": "More providers",
   "b52d5696e3dd83ca": "Enter manually",
@@ -17376,8 +17348,6 @@
   "9885c51393e9dc11": "Chat: Find",
   "8d71d280ab32e12a": "Editor: Open Favorite",
   "7966c09e415a4f70": "Model Picker: Toggle",
-  "3f1877579ffd92cf": "Model Picker: Previous Provider",
-  "b378cb91ae2cc187": "Model Picker: Next Provider",
   "7e162f5e585f704e": "Thread: Stop",
   "fc6b079f314157b8": "Thread: Previous",
   "1c49865d3474a6fc": "Thread: Next",
@@ -18150,6 +18120,16 @@
   "c7e606cf784c839f": "Filter models",
   "9a2449c6baaee57c": "Enable all",
   "6b1b2a61ea19e415": "Disable all",
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " model"],
+        "other": [["count"], " models"]
+      }
+    ]
+  ],
   "d418eea30fe3a72c": [
     [
       "count",
@@ -18171,6 +18151,7 @@
   ],
   "984d1a8ef47aef2a": "No models match.",
   "a75d7b59cdac8aa8": "No models reported for this provider yet.",
+  "d410bd202b803e05": "Favorites",
   "3771eea5f0948aef": "All",
   "b6fe0eff47b6e3ff": "Hidden from picker",
   "97b6b88a5ee56086": "Add",
@@ -18285,6 +18266,8 @@
     ["environment"],
     "'s providers but can't change their settings."
   ],
+  "23edbdb92f4c841e": "Show in composer model picker",
+  "db11dd6aa5c71997": "This only changes what you can pick in the composer on this device. Agents can still use this provider.",
   "9445febcf106dd58": "This provider instance is no longer available on this device.",
   "414fa5c5df73621c": "No providers configured.",
   "caba0d2991f8a230": "Advanced",
@@ -21100,6 +21083,7 @@
   "009cca2f3dd7fb4d": "Chat",
   "057b5e3a90013be0": "Diffs & pull requests",
   "6cc80e231e32f6d3": "Keybindings",
+  "c77fb2068a5a56ec": "Providers",
   "c1d65ff684515b18": "Scheduled tasks",
   "6d094f19f872ffda": "Tools",
   "d539069ef50b4453": "Source control & issues",

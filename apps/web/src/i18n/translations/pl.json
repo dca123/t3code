@@ -11158,42 +11158,11 @@
   "d0caab10e0d663f5": ["Model ", ["label"]],
   "fb5da2e7b41533ea": ["Skonfiguruj ", ["provider"]],
   "b89a621d9a9fe022": "Otwórz konfigurację dostawcy",
-  "d410bd202b803e05": "Ulubione",
   "d7ed4bbe19b84933": ["Model: ", ["name"]],
-  "2ca3de6595dfc9f1": [
-    ["provider"],
-    " jest niedostępne w tym wątku. Aby zmienić dostawcę, rozpocznij nowy wątek."
-  ],
   "23272f8283b03525": "Szukaj modeli...",
-  "7c8d8879807f87f4": "Pokaż mniej",
-  "31339673e5f0d894": "Pokaż więcej",
-  "15d6b137becbec62": "Niedostępne",
-  "0b22b1c734847fe6": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " modele"],
-        "many": [["count"], " modeli"],
-        "one": [["count"], " model"],
-        "other": [["count"], " modeli"]
-      }
-    ]
-  ],
-  "08434be2072a0dad": "Nie masz jeszcze ulubionych",
   "a6979d1580d6e58e": "Wyszukiwanie modeli projektu...",
   "1c0ea80db888744e": "Nie znaleziono modeli",
   "1b4fa45dbaca4b1d": "Ustawienia dostawcy",
-  "573648d51e8407c4": [["label"], ": Wyłączone w ustawieniach."],
-  "4133fd562fbb0859": [["label"], ": Niedostępne. ", ["message"]],
-  "bb351f81dd72771f": [["label"], ": Ograniczone. ", ["message"]],
-  "6017236e639518e9": [["label"], ": Nie gotowe. ", ["message"]],
-  "cb675b95853cbb90": [["label"], ": Niedostępne."],
-  "81665d075454d4f3": [["label"], ": Ograniczone."],
-  "c4c0a9a5a182aa6b": [["label"], ": Nie gotowe."],
-  "c77fb2068a5a56ec": "Dostawcy",
-  "df0b1926f0b24578": "Dodaj dostawcę",
-  "3b205a1c17c06fbd": "Ulubione",
   "1a0c999db1e9896a": "Dodaj dostawcę",
   "d567966a45ff32be": "Praca subagenta",
   "4740c38b2edd194d": "Tylko do odczytu. Te subagenty nie mogą przyjmować wiadomości.",
@@ -17238,6 +17207,7 @@
   "bdd4f321d5e8a584": "Aktualizacja ustawień nie powiodła się.",
   "6b2748dff14da0f2": "Dodano instancję dostawcy",
   "2d287723ff1c491a": ["Dodano instancję ", ["provider"], " '", ["instanceId"], "'."],
+  "df0b1926f0b24578": "Dodaj dostawcę",
   "c269e209043238c5": "Pokaż więcej",
   "f26ff5861e819ae9": "Więcej dostawców",
   "b52d5696e3dd83ca": "Wprowadź ręcznie",
@@ -18999,8 +18969,6 @@
   "9885c51393e9dc11": "Czat: Znajdź",
   "8d71d280ab32e12a": "Edytor: Otwórz ulubiony",
   "7966c09e415a4f70": "Selektor modeli: Przełącz",
-  "3f1877579ffd92cf": "Selektor modeli: Poprzedni dostawca",
-  "b378cb91ae2cc187": "Selektor modeli: Następny dostawca",
   "7e162f5e585f704e": "Wątek: Zatrzymaj",
   "fc6b079f314157b8": "Wątek: Poprzedni",
   "1c49865d3474a6fc": "Wątek: Następny",
@@ -19791,6 +19759,18 @@
   "c7e606cf784c839f": "Filtruj modele",
   "9a2449c6baaee57c": "Włącz wszystkie",
   "6b1b2a61ea19e415": "Wyłącz wszystkie",
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " modele"],
+        "many": [["count"], " modeli"],
+        "one": [["count"], " model"],
+        "other": [["count"], " modeli"]
+      }
+    ]
+  ],
   "d418eea30fe3a72c": [
     [
       "count",
@@ -19816,6 +19796,7 @@
   ],
   "984d1a8ef47aef2a": "Brak pasujących modeli.",
   "a75d7b59cdac8aa8": "Ten dostawca nie zgłosił jeszcze żadnych modeli.",
+  "d410bd202b803e05": "Ulubione",
   "3771eea5f0948aef": "Wszystkie",
   "b6fe0eff47b6e3ff": "Ukryte w selektorze",
   "97b6b88a5ee56086": "Dodaj",
@@ -19930,6 +19911,8 @@
     ["environment"],
     ", ale nie może zmieniać ich ustawień."
   ],
+  "23edbdb92f4c841e": "Pokaż na liście wyboru modelu",
+  "db11dd6aa5c71997": "To ustawienie zmienia tylko modele dostępne do wyboru na tym urządzeniu. Agenci nadal mogą korzystać z tego dostawcy.",
   "9445febcf106dd58": "Ta instancja dostawcy nie jest już dostępna na tym urządzeniu.",
   "414fa5c5df73621c": "Brak skonfigurowanych dostawców.",
   "caba0d2991f8a230": "Zaawansowane",
@@ -22858,6 +22841,7 @@
   "009cca2f3dd7fb4d": "Czat",
   "057b5e3a90013be0": "Diffy i pull requesty",
   "6cc80e231e32f6d3": "Skróty klawiszowe",
+  "c77fb2068a5a56ec": "Dostawcy",
   "c1d65ff684515b18": "Zaplanowane zadania",
   "6d094f19f872ffda": "Narzędzia",
   "d539069ef50b4453": "Kontrola wersji i zgłoszenia",
