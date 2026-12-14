@@ -18,6 +18,12 @@ const feed = {
   updaterCacheDirName: "t3code-updater",
 };
 const repository = `${feed.owner}/${feed.repo}`;
+const connectKeys = [
+  "T3CODE_CLERK_PUBLISHABLE_KEY",
+  "T3CODE_CLERK_JWT_TEMPLATE",
+  "T3CODE_CLERK_CLI_OAUTH_CLIENT_ID",
+  "T3CODE_RELAY_URL",
+];
 
 function requireThat(condition, message) {
   if (!condition) throw new Error(message);
@@ -39,7 +45,20 @@ function readYaml(file) {
   );
 }
 
-async function readAsarPackage(archive) {
+function readConnectEnv() {
+  const example = NodeUtil.parseEnv(
+    NodeFS.readFileSync(NodePath.join(repoRoot, ".env.example"), "utf8"),
+  );
+  return Object.fromEntries(
+    connectKeys.map((key) => {
+      const value = example[key]?.trim();
+      requireThat(value, `Expected public ${key} in .env.example`);
+      return [key, value];
+    }),
+  );
+}
+
+async function withAsar(archive, work) {
   const file = await NodeFSP.open(archive, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NOFOLLOW);
   try {
     const stats = await file.stat();
@@ -64,25 +83,76 @@ async function readAsarPackage(archive) {
       "Invalid app.asar header",
     );
     const header = JSON.parse((await read(jsonSize, 16)).toString("utf8"));
-    const entry = header.files?.["package.json"];
-    requireThat(
-      entry &&
-        !entry.unpacked &&
-        !entry.link &&
-        typeof entry.offset === "string" &&
-        /^[0-9]+$/.test(entry.offset) &&
-        Number.isSafeInteger(Number(entry.offset)) &&
-        Number.isInteger(entry.size) &&
-        entry.size > 0 &&
-        entry.size <= 1024 ** 2,
-      "Expected a packed package.json in app.asar",
-    );
-    return JSON.parse(
-      (await read(entry.size, 8 + headerSize + Number(entry.offset))).toString("utf8"),
-    );
+    const entryAt = (path) => path.split("/").reduce((entry, name) => entry?.files?.[name], header);
+    return await work({
+      list: (path) => Object.keys(entryAt(path)?.files ?? {}),
+      async readText(path, maxSize = 32 * 1024 ** 2) {
+        const entry = entryAt(path);
+        requireThat(
+          entry &&
+            !entry.unpacked &&
+            !entry.link &&
+            typeof entry.offset === "string" &&
+            /^[0-9]+$/.test(entry.offset) &&
+            Number.isSafeInteger(Number(entry.offset)) &&
+            Number.isInteger(entry.size) &&
+            entry.size > 0 &&
+            entry.size <= maxSize,
+          `Expected a packed ${path} in app.asar`,
+        );
+        return (await read(entry.size, 8 + headerSize + Number(entry.offset))).toString("utf8");
+      },
+    });
   } finally {
     await file.close();
   }
+}
+
+function includesLiteral(source, value) {
+  return ['"', "'", "`"].some((quote) => source.includes(`${quote}${value}${quote}`));
+}
+
+async function verifyConnectConfig(asar) {
+  const {
+    T3CODE_CLERK_PUBLISHABLE_KEY: key,
+    T3CODE_CLERK_JWT_TEMPLATE: template,
+    T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: oauthClientId,
+    T3CODE_RELAY_URL: relayUrl,
+  } = readConnectEnv();
+  const desktop = "apps/desktop/dist-electron";
+  const preload = await asar.readText(`${desktop}/preload.cjs`);
+  const configSource = /\bconnectConfig:\s*\{([^{}]*)\}/.exec(preload)?.[1] ?? "";
+  const config = Object.fromEntries(
+    [...configSource.matchAll(/\b(\w+):\s*(["'`])([^"'`]+)\2/g)].map(([, name, , value]) => [
+      name,
+      value,
+    ]),
+  );
+  requireThat(
+    NodeUtil.isDeepStrictEqual(config, {
+      clerkPublishableKey: key,
+      clerkJwtTemplate: template,
+      relayUrl,
+    }),
+    "Packaged desktop preload is missing the official T3 Connect config",
+  );
+  requireThat(
+    includesLiteral(await asar.readText(`${desktop}/main.cjs`), key),
+    "Packaged desktop main is missing the official Clerk publishable key",
+  );
+
+  const server = "apps/server/dist";
+  for (const file of asar.list(server)) {
+    if (!file.endsWith(".mjs")) continue;
+    const source = await asar.readText(`${server}/${file}`);
+    if (
+      source.includes("T3CODE_CLERK_CLI_OAUTH_CLIENT_ID") &&
+      [key, oauthClientId, relayUrl].every((value) => includesLiteral(source, value))
+    ) {
+      return;
+    }
+  }
+  throw new Error("Packaged server is missing the official T3 Connect OAuth config");
 }
 
 async function hashFile(file, algorithm, encoding) {
@@ -161,20 +231,23 @@ async function verifyApp(app, version, commit) {
     NodeUtil.isDeepStrictEqual(bakedFeed, feed),
     `Expected the stable ${repository} feed in app-update.yml`,
   );
-  const packaged = await readAsarPackage(NodePath.join(resources, "app.asar"));
-  requireThat(
-    packaged.version === version && packaged.buildVersion === version,
-    `Expected packaged versions ${version}, got ${packaged.version} and ${packaged.buildVersion}`,
-  );
-  requireThat(
-    typeof packaged.t3codeCommitHash === "string" &&
-      /^[0-9a-f]{12,40}$/.test(packaged.t3codeCommitHash) &&
-      commit.startsWith(packaged.t3codeCommitHash),
-    `Expected packaged commit ${commit}, got ${packaged.t3codeCommitHash}`,
-  );
-  console.log(
-    `Verified ${NodePath.basename(app)}: ${bundleId}, ${repository} stable, ${version}, ${arch}, ${packaged.t3codeCommitHash}`,
-  );
+  await withAsar(NodePath.join(resources, "app.asar"), async (asar) => {
+    const packaged = JSON.parse(await asar.readText("package.json", 1024 ** 2));
+    requireThat(
+      packaged.version === version && packaged.buildVersion === version,
+      `Expected packaged versions ${version}, got ${packaged.version} and ${packaged.buildVersion}`,
+    );
+    requireThat(
+      typeof packaged.t3codeCommitHash === "string" &&
+        /^[0-9a-f]{12,40}$/.test(packaged.t3codeCommitHash) &&
+        commit.startsWith(packaged.t3codeCommitHash),
+      `Expected packaged commit ${commit}, got ${packaged.t3codeCommitHash}`,
+    );
+    await verifyConnectConfig(asar);
+    console.log(
+      `Verified ${NodePath.basename(app)}: ${bundleId}, ${repository} stable, ${version}, ${arch}, ${packaged.t3codeCommitHash}, official T3 Connect config`,
+    );
+  });
 }
 
 async function signingLeafSHA256(app) {
@@ -293,13 +366,19 @@ async function build(version, destination) {
   const commit = checkedOutCommit();
   checkCommit(commit);
   verifyWorkflowContext(commit);
+  for (const name of [".env", ".env.local"]) {
+    requireThat(
+      !NodeFS.lstatSync(NodePath.join(repoRoot, name), { throwIfNoEntry: false }),
+      `Fork builds require a checkout without ${name}; use the public settings in .env.example`,
+    );
+  }
 
   const buildEnv = Object.fromEntries(
     Object.entries(process.env).filter(
       ([key]) =>
         !/^(CSC_|APPLE_|T3_FORK_SIGNING_|T3CODE_APPLE_|T3CODE_MACOS_PROVISIONING_PROFILE$|T3CODE_DESKTOP_)/.test(
           key,
-        ),
+        ) && !/^(T3CODE_(MOBILE|RELAY_CLIENT)|EXPO_PUBLIC|VITE_RELAY)_OTLP_/.test(key),
     ),
   );
   // electron-builder appends these CI build numbers to CFBundleVersion when set.
@@ -314,6 +393,7 @@ async function build(version, destination) {
     delete buildEnv[key];
   }
   Object.assign(buildEnv, {
+    ...readConnectEnv(),
     T3CODE_DESKTOP_UPDATE_REPOSITORY: repository,
     T3CODE_DESKTOP_SIGNED: "false",
     CSC_IDENTITY_AUTO_DISCOVERY: "false",

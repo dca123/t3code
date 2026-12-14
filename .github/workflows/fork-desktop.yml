@@ -166,7 +166,7 @@ jobs:
           skip-decompress: true
           digest-mismatch: error
 
-      - name: Verify the signed app and update metadata
+      - name: Verify the signed app, T3 Connect config, and update metadata
         id: verified
         shell: bash
         env:
