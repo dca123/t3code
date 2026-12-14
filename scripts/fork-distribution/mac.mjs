@@ -121,13 +121,15 @@ async function verifyConnectConfig(asar) {
   } = readConnectEnv();
   const desktop = "apps/desktop/dist-electron";
   const preload = await asar.readText(`${desktop}/preload.cjs`);
-  const configSource = /\bconnectConfig:\s*\{([^{}]*)\}/.exec(preload)?.[1] ?? "";
-  const config = Object.fromEntries(
-    [...configSource.matchAll(/\b(\w+):\s*(["'`])([^"'`]+)\2/g)].map(([, name, , value]) => [
-      name,
-      value,
-    ]),
-  );
+  const configSource = /\bconnectConfig:\s*(\{[^{}]*\})/.exec(preload)?.[1];
+  let config = null;
+  if (configSource) {
+    try {
+      config = JSON.parse(configSource);
+    } catch {
+      throw new Error("Packaged desktop preload has an unreadable T3 Connect config");
+    }
+  }
   requireThat(
     NodeUtil.isDeepStrictEqual(config, {
       clerkPublishableKey: key,
