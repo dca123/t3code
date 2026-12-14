@@ -16,10 +16,12 @@ import {
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
@@ -80,6 +82,7 @@ const PI_DEFAULT_MODEL: ServerProviderModel = {
 
 interface PiDiscovery extends PiDiscoveredCommands {
   readonly models: ReadonlyArray<ServerProviderModel>;
+  readonly composerModelIds: ReadonlyArray<string> | undefined;
   readonly authenticated: boolean;
   /** Pi's active model when Pi lists no model of its provider, so it cannot start a turn. */
   readonly unavailableActiveModel: { readonly provider: string; readonly id: string } | undefined;
@@ -146,12 +149,13 @@ const makePiDiscoveryConnection = Effect.fnUntraced(function* (
   launchArgs: ReadonlyArray<string>,
   cwd?: string,
   textGenerationLaunch = false,
+  extensionPath?: string,
 ) {
   const launch = buildPiRpcLaunch({
     launchArgs,
     environment,
     mcpSession: undefined,
-    extensionPath: undefined,
+    extensionPath,
     ephemeral: true,
     disableExtensions: textGenerationLaunch,
     disableTools: textGenerationLaunch,
@@ -185,14 +189,60 @@ const PI_LOGGED_RPC_OPERATIONS = new Set([
 
 const PI_PROJECT_TRUST_ARGUMENTS = new Set(["--approve", "-a", "--no-approve", "-na"]);
 
+const decodePiModelScope = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
+const encodePiScopePath = Schema.encodeSync(Schema.fromJsonString(Schema.String));
+
+// Pi's stock RPC lists all authenticated models. The extension only exports the resolved scope.
+const preparePiModelScopeProbe = Effect.fn("PiProviderStatus.preparePiModelScopeProbe")(
+  function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pi-model-scope-" });
+    const extension = path.join(directory, "model-scope.ts");
+    const output = path.join(directory, "scope.json");
+    yield* fs.writeFileString(
+      extension,
+      `
+import { writeFile } from "node:fs/promises";
+export default function(pi) {
+  pi.on("session_start", async (_event, ctx) => {
+    if (!Array.isArray(ctx.scopedModels)) return;
+    const configured = pi.getSettings?.().enabledModels;
+    if (ctx.scopedModels.length === 0 && !configured?.length) return;
+    const ids = ctx.scopedModels.map(({ model }) => model.provider + "/" + model.id);
+    await writeFile(${encodePiScopePath(output)}, JSON.stringify(ids));
+  });
+}
+`,
+    );
+    return {
+      extension,
+      read: fs.readFileString(output).pipe(
+        Effect.map((contents) => Option.getOrUndefined(decodePiModelScope(contents))),
+        Effect.orElseSucceed(() => undefined),
+      ),
+    };
+  },
+);
+
 const readPiInventory = Effect.fn("PiProviderStatus.readPiInventory")(function* (
   piSettings: PiSettings,
   environment: NodeJS.ProcessEnv,
   launchArgs: ReadonlyArray<string>,
   timeoutMs: number,
-  cwd?: string,
+  cwd: string | undefined,
+  extensionPath: string | undefined,
 ) {
-  const connection = yield* makePiDiscoveryConnection(piSettings, environment, launchArgs, cwd);
+  const connection = yield* makePiDiscoveryConnection(
+    piSettings,
+    environment,
+    launchArgs,
+    cwd,
+    false,
+    extensionPath,
+  );
   const stateData = yield* connection.request({ type: "get_state" }, timeoutMs);
   const modelsData = yield* connection.request({ type: "get_available_models" }, timeoutMs);
   const commandsData = yield* connection
@@ -230,6 +280,8 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
   cwd?: string,
 ) {
   const timeoutMs = resolveProviderProbeTimeoutMs("pi", PI_RPC_DISCOVERY_TIMEOUT_MS, environment);
+  const scopeProbe = yield* preparePiModelScopeProbe().pipe(Effect.option);
+  const extension = Option.map(scopeProbe, (probe) => probe.extension).pipe(Option.getOrUndefined);
   // This optional probe must finish before the normal discovery deadline so
   // it cannot discard an otherwise usable catalog and authentication state.
   const textGenerationModelSlugsFiber = yield* discoverPiTextGenerationModelSlugs(
@@ -257,6 +309,7 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
     launchArgs,
     timeoutMs,
     cwd,
+    extension,
   ).pipe(
     // Pi's RPC mode reads stdin only after session_start, so a startup dialog (an MCP adapter asking
     // to approve a project server) can never be answered and Pi exits. Retry declining project trust
@@ -267,7 +320,14 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
         (error.operation === "read" || error.operation === "exit") &&
         !launchArgs.some((arg) => PI_PROJECT_TRUST_ARGUMENTS.has(arg)),
       () =>
-        readPiInventory(piSettings, environment, [...launchArgs, "--no-approve"], timeoutMs, cwd),
+        readPiInventory(
+          piSettings,
+          environment,
+          [...launchArgs, "--no-approve"],
+          timeoutMs,
+          cwd,
+          extension,
+        ),
     ),
   );
   const discoveredModels = yield* Effect.fromResult(parseDiscoveredModels(modelsData, stateData));
@@ -279,6 +339,7 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
   const activeProvider = recordString(activeModel, "provider");
   const activeModelId = recordString(activeModel, "id");
   return {
+    composerModelIds: Option.isSome(scopeProbe) ? yield* scopeProbe.value.read : undefined,
     models:
       textGenerationModelSlugs === undefined
         ? discoveredModels
@@ -437,7 +498,11 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   environment: NodeJS.ProcessEnv = process.env,
   cwd?: string,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
-): Effect.fn.Return<ServerProviderDraft, never, ChildProcessSpawner.ChildProcessSpawner> {
+): Effect.fn.Return<
+  ServerProviderDraft,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+> {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const fallbackModels = piModelsFromSettings(piSettings.customModels);
 
@@ -655,6 +720,9 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
         ...(message === undefined ? {} : { message }),
       },
     }),
+    ...(discovery.composerModelIds === undefined
+      ? {}
+      : { composerModelIds: discovery.composerModelIds }),
     ...(discovery.textGenerationUnavailable ? { supportsTextGeneration: false } : {}),
   };
 });

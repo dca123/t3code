@@ -155,6 +155,8 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, Path.Path> = {
           checkPiProviderStatus(effectiveConfig, processEnv, probeCwd, host.compatibility),
         ),
         Effect.map(stampIdentity),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, pathService),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       );
 

@@ -96,6 +96,7 @@ import {
   EmptyTitle,
 } from "../ui/empty";
 import { ScrollArea } from "../ui/scroll-area";
+import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
@@ -1145,6 +1146,27 @@ export function EnvironmentProviderSettings({
                 {/* Flat sections run dividers edge to edge and inset text like the list beside them. */}
                 <div className="space-y-6 py-4">
                   {renderProviderInstance(selectedRow, "editor")}
+                  <SettingsRow
+                    title={gt`Show in composer model picker`}
+                    description={gt`This only changes what you can pick in the composer on this device. Agents can still use this provider.`}
+                  >
+                    <Switch
+                      aria-label={gt`Show in composer model picker`}
+                      checked={
+                        settings.composerProviderInstances?.includes(selectedRow.instanceId) ?? true
+                      }
+                      disabled={readOnly}
+                      onCheckedChange={(checked) => {
+                        const visible =
+                          settings.composerProviderInstances ?? rows.map((row) => row.instanceId);
+                        void updateSettings({
+                          composerProviderInstances: checked
+                            ? [...visible, selectedRow.instanceId]
+                            : visible.filter((id) => id !== selectedRow.instanceId),
+                        });
+                      }}
+                    />
+                  </SettingsRow>
                 </div>
               </ScrollArea>
             ) : (

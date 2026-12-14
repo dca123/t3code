@@ -545,7 +545,10 @@ export function useEnvironmentModelPreferences(environmentId: EnvironmentId | nu
     environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
   );
   const legacy = useClientSettings(selectLegacyModelPreferences);
-  return resolveModelPreferences(settings ?? DEFAULT_SERVER_SETTINGS, legacy);
+  return {
+    ...resolveModelPreferences(settings ?? DEFAULT_SERVER_SETTINGS, legacy),
+    composerProviderInstances: settings?.composerProviderInstances ?? null,
+  };
 }
 
 export function useEnvironmentSettings<T = UnifiedSettings>(

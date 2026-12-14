@@ -112,6 +112,16 @@ function toAppModelOption(
   return option;
 }
 
+export function scopedComposerModelOptions(entry: ProviderInstanceEntry): AppModelOption[] | null {
+  const scope = entry.snapshot.composerModelIds;
+  if (scope === undefined) return null;
+  const models = new Map(entry.models.map((model) => [model.slug, model]));
+  return scope.flatMap((id) => {
+    const model = models.get(id);
+    return model ? [toAppModelOption(model, entry.driverKind)] : [];
+  });
+}
+
 function readInstanceModelPreferences(
   settings: UnifiedSettings,
   instanceId: ProviderInstanceId,

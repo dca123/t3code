@@ -10244,40 +10244,11 @@
   "d0caab10e0d663f5": ["Modèle ", ["label"]],
   "fb5da2e7b41533ea": ["Configurer ", ["provider"]],
   "b89a621d9a9fe022": "Ouvrir la configuration du fournisseur",
-  "d410bd202b803e05": "Favoris",
   "d7ed4bbe19b84933": ["Modèle : ", ["name"]],
-  "2ca3de6595dfc9f1": [
-    ["provider"],
-    " n’est pas disponible dans ce fil. Démarrez un nouveau fil pour changer de fournisseur."
-  ],
   "23272f8283b03525": "Rechercher des modèles...",
-  "7c8d8879807f87f4": "Afficher moins",
-  "31339673e5f0d894": "Afficher plus",
-  "15d6b137becbec62": "Indisponible",
-  "0b22b1c734847fe6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " modèle"],
-        "other": [["count"], " modèles"]
-      }
-    ]
-  ],
-  "08434be2072a0dad": "Pas encore de favori",
   "a6979d1580d6e58e": "Recherche des modèles du projet...",
   "1c0ea80db888744e": "Aucun modèle trouvé",
   "1b4fa45dbaca4b1d": "Paramètres des fournisseurs",
-  "573648d51e8407c4": [["label"], " : désactivé dans les paramètres."],
-  "4133fd562fbb0859": [["label"], " : indisponible. ", ["message"]],
-  "bb351f81dd72771f": [["label"], " : limité. ", ["message"]],
-  "6017236e639518e9": [["label"], " : pas prêt. ", ["message"]],
-  "cb675b95853cbb90": [["label"], " : indisponible."],
-  "81665d075454d4f3": [["label"], " : limité."],
-  "c4c0a9a5a182aa6b": [["label"], " : pas prêt."],
-  "c77fb2068a5a56ec": "Fournisseurs",
-  "df0b1926f0b24578": "Ajouter un fournisseur",
-  "3b205a1c17c06fbd": "Favoris",
   "1a0c999db1e9896a": "Ajouter un fournisseur",
   "d567966a45ff32be": "Travail des sous-agents",
   "4740c38b2edd194d": "Lecture seule. Ces sous-agents ne peuvent pas recevoir de messages.",
@@ -15964,6 +15935,7 @@
   "bdd4f321d5e8a584": "La mise à jour des paramètres a échoué.",
   "6b2748dff14da0f2": "Instance du fournisseur ajoutée",
   "2d287723ff1c491a": ["L’instance ", ["provider"], " '", ["instanceId"], "' a été ajoutée."],
+  "df0b1926f0b24578": "Ajouter un fournisseur",
   "c269e209043238c5": "Afficher plus",
   "f26ff5861e819ae9": "Plus de fournisseurs",
   "b52d5696e3dd83ca": "Saisir manuellement",
@@ -17662,8 +17634,6 @@
   "9885c51393e9dc11": "Discussion : rechercher",
   "8d71d280ab32e12a": "Éditeur : ouvrir le favori",
   "7966c09e415a4f70": "Sélecteur de modèle : afficher/masquer",
-  "3f1877579ffd92cf": "Sélecteur de modèle : fournisseur précédent",
-  "b378cb91ae2cc187": "Sélecteur de modèle : fournisseur suivant",
   "7e162f5e585f704e": "Fil : arrêter",
   "fc6b079f314157b8": "Fil : précédent",
   "1c49865d3474a6fc": "Fil : suivant",
@@ -18455,6 +18425,16 @@
   "c7e606cf784c839f": "Filtrer les modèles",
   "9a2449c6baaee57c": "Tout activer",
   "6b1b2a61ea19e415": "Tout désactiver",
+  "0b22b1c734847fe6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " modèle"],
+        "other": [["count"], " modèles"]
+      }
+    ]
+  ],
   "d418eea30fe3a72c": [
     [
       "count",
@@ -18477,6 +18457,7 @@
   ],
   "984d1a8ef47aef2a": "Aucun modèle ne correspond.",
   "a75d7b59cdac8aa8": "Aucun modèle signalé pour ce fournisseur pour l’instant.",
+  "d410bd202b803e05": "Favoris",
   "3771eea5f0948aef": "Tous",
   "b6fe0eff47b6e3ff": "Masqué dans le sélecteur",
   "97b6b88a5ee56086": "Ajouter",
@@ -18595,6 +18576,8 @@
     ["environment"],
     " mais pas modifier leurs paramètres."
   ],
+  "23edbdb92f4c841e": "Afficher dans le sélecteur de modèles",
+  "db11dd6aa5c71997": "Cette option change uniquement les modèles que vous pouvez choisir sur cet appareil. Les agents peuvent toujours utiliser ce fournisseur.",
   "9445febcf106dd58": "Cette instance de fournisseur n’est plus disponible sur cet appareil.",
   "414fa5c5df73621c": "Aucun fournisseur configuré.",
   "caba0d2991f8a230": "Avancé",
@@ -21470,6 +21453,7 @@
   "009cca2f3dd7fb4d": "Discussion",
   "057b5e3a90013be0": "Diffs et pull requests",
   "6cc80e231e32f6d3": "Raccourcis clavier",
+  "c77fb2068a5a56ec": "Fournisseurs",
   "c1d65ff684515b18": "Tâches planifiées",
   "6d094f19f872ffda": "Outils",
   "d539069ef50b4453": "Gestion de versions et tickets",
