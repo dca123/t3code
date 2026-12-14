@@ -7962,6 +7962,7 @@
   "3fa8f2db539948b2": "Carregando",
   "b655b62eded46c1a": "Não foi possível carregar threads mais antigas. Tentar novamente",
   "08ff4b5e32bc46b8": "Nenhum projeto correspondente.",
+  "10b8321eae857f7c": "Nenhuma thread ativa corresponde a esses filtros",
   "6392f9e0f61ae70c": "Nenhum projeto ainda",
   "19df05d390e2c3ae": "Mostrar todos os projetos",
   "84fa7d3765db7e84": "Nenhuma thread ainda",
@@ -21724,6 +21725,8 @@
   "fb3e47fd490abb12": "Limpar pesquisa de threads",
   "dc86c8aff6df73a3": ["Nova thread no projeto atual: Shift+clique (", ["shortcut"], ")"],
   "632c589328065f7f": "Nova thread no projeto atual: Shift+clique",
+  "144c36399c2bc6d0": "Filtrar por ambiente",
+  "725b2dd019da7ca7": ["Filtrar por ambiente: ", ["environment"]],
   "0470729a34dd357e": [
     "Usando ",
     ["usage"],

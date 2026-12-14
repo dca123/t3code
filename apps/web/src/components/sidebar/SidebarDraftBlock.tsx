@@ -295,7 +295,7 @@ function listedDraftComposer(draftId: string | null): ComposerThreadDraftState |
  * row it had on arrival (frozen content), so its row and jump number stay put.
  */
 export function useSidebarDrafts(
-  scopedProjectKeys: ReadonlySet<string> | null,
+  scope: { environmentId: EnvironmentId | null; projectKeys: ReadonlySet<string> | null },
   routeDraftId: string | null,
   terminalLabels: ReadonlyMap<string, string>,
 ): { draftIds: readonly DraftId[]; routeDraftComposer: ComposerThreadDraftState | null } {
@@ -313,9 +313,10 @@ export function useSidebarDrafts(
       const listed: [string, DraftSessionState][] = [];
       for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
         if (session.promotedTo != null) continue;
+        if (scope.environmentId !== null && session.environmentId !== scope.environmentId) continue;
         if (
-          scopedProjectKeys !== null &&
-          !scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)
+          scope.projectKeys !== null &&
+          !scope.projectKeys.has(`${session.environmentId}:${session.projectId}`)
         ) {
           continue;
         }

@@ -8736,6 +8736,7 @@
   "3fa8f2db539948b2": "Wczytywanie",
   "b655b62eded46c1a": "Nie udało się wczytać starszych wątków. Ponów",
   "08ff4b5e32bc46b8": "Brak pasujących projektów.",
+  "10b8321eae857f7c": "Żaden aktywny wątek nie pasuje do tych filtrów",
   "6392f9e0f61ae70c": "Nie ma jeszcze projektów",
   "19df05d390e2c3ae": "Pokaż wszystkie projekty",
   "84fa7d3765db7e84": "Nie ma jeszcze wątków",
@@ -23270,6 +23271,8 @@
   "fb3e47fd490abb12": "Wyczyść wyszukiwanie wątków",
   "dc86c8aff6df73a3": ["Nowy wątek w bieżącym projekcie: Shift+klik (", ["shortcut"], ")"],
   "632c589328065f7f": "Nowy wątek w bieżącym projekcie: Shift+klik",
+  "144c36399c2bc6d0": "Filtruj według środowiska",
+  "725b2dd019da7ca7": ["Filtruj według środowiska: ", ["environment"]],
   "0470729a34dd357e": [
     "Zajmuje ",
     ["usage"],

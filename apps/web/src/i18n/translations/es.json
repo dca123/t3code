@@ -7962,6 +7962,7 @@
   "3fa8f2db539948b2": "Cargando",
   "b655b62eded46c1a": "No se pudieron cargar los hilos anteriores. Reintentar",
   "08ff4b5e32bc46b8": "No hay proyectos que coincidan.",
+  "10b8321eae857f7c": "No hay hilos activos que coincidan con estos filtros",
   "6392f9e0f61ae70c": "Aún no hay proyectos",
   "19df05d390e2c3ae": "Mostrar todos los proyectos",
   "84fa7d3765db7e84": "Aún no hay hilos",
@@ -21696,6 +21697,8 @@
   "fb3e47fd490abb12": "Borrar búsqueda de hilos",
   "dc86c8aff6df73a3": ["Nuevo hilo en el proyecto actual: Shift+clic (", ["shortcut"], ")"],
   "632c589328065f7f": "Nuevo hilo en el proyecto actual: Shift+clic",
+  "144c36399c2bc6d0": "Filtrar por entorno",
+  "725b2dd019da7ca7": ["Filtrar por entorno: ", ["environment"]],
   "0470729a34dd357e": [
     "Usa ",
     ["usage"],

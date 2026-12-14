@@ -40,7 +40,9 @@ import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
+import * as threadRoute from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
+import * as entities from "../state/entities";
 import {
   readEnvironmentServerConfigLoaded,
   readThreadShell,
@@ -49,11 +51,13 @@ import {
   useServerConfigs,
 } from "../state/entities";
 import { useEnvironmentIdentities } from "../state/environments";
+import * as environments from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import type { Project } from "../types";
+import { useUiStateStore } from "../uiStateStore";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
@@ -226,6 +230,169 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+it("filters pinned, no-project, and grouped threads by environment ID without navigating [ENV-1]", async () => {
+  await using _viewport = await useDesktopViewport();
+  const local = project("Web");
+  const remote = { ...local, environmentId: EnvironmentId.make("remote") };
+  const scratch: Project = { ...project("Scratch"), isScratch: true };
+  const group = { id: "environment-filter-group", name: "Release work" };
+  const localGrouped = { ...threadShell(local.id, 0), group, title: "Scope local grouped" };
+  const remoteGrouped = {
+    ...localGrouped,
+    environmentId: remote.environmentId,
+    title: "Scope remote grouped",
+  };
+  const localPinned = {
+    ...threadShell(scratch.id, 1),
+    title: "Scope pinned scratch",
+    pinnedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const localIdentity = { environmentId: local.environmentId, label: "Personal Mac" };
+  const remoteIdentity = { environmentId: remote.environmentId, label: "Work Mac" };
+  using identities = vi.spyOn(environments, "useEnvironmentIdentities");
+  identities.mockReturnValue([localIdentity, remoteIdentity]);
+  using _projects = vi.spyOn(entities, "useProjects").mockReturnValue([local, remote, scratch]);
+  using _threads = vi
+    .spyOn(entities, "useQuietThreadShells")
+    .mockReturnValue([localGrouped, remoteGrouped, localPinned]);
+  using _route = vi.spyOn(threadRoute, "useThreadRouteTarget").mockReturnValue({
+    kind: "server",
+    threadRef: scopeThreadRef(local.environmentId, localGrouped.id),
+  });
+  const renderSidebar = () => (
+    <SidebarProvider>
+      <div className="flex w-64 flex-col">
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </div>
+    </SidebarProvider>
+  );
+  const pathname = `/${local.environmentId}/${localGrouped.id}`;
+  await using screen = await render(renderSidebar(), { router: pathname });
+
+  await expect.element(screen.getByText(localGrouped.title, { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(remoteGrouped.title, { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(localPinned.title, { exact: true })).toBeVisible();
+
+  screen.getByRole("button", { name: "Filter by environment", exact: true }).element().focus();
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "All environments" }))
+    .toHaveAttribute("aria-checked", "true");
+  await userEvent.keyboard("{End}{Enter}");
+
+  const selectedFilter = screen.getByRole("button", { name: "Filter by environment: Work Mac" });
+  await expect.element(selectedFilter).toHaveFocus();
+  await expect.element(screen.getByText(remoteGrouped.title, { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText(localGrouped.title, { exact: true }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByText(localPinned.title, { exact: true }))
+    .not.toBeInTheDocument();
+  expect(screen.router?.state.location.pathname).toBe(pathname);
+
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  await userEvent.fill(search, "Scope");
+  const results = screen.getByRole("listbox", { name: "Thread search results" });
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect.element(results.getByRole("option", { name: /Scope remote grouped/ })).toBeVisible();
+
+  await selectedFilter.click();
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "Work Mac" }))
+    .toHaveAttribute("aria-checked", "true");
+
+  await page.getByRole("menuitemradio", { name: "All environments" }).click();
+  await expect.element(search).toHaveValue("Scope");
+  await expect.element(results.getByRole("option")).toHaveLength(3);
+  await screen.getByRole("button", { name: "Clear thread search" }).click();
+
+  await screen.getByRole("button", { name: "Filter by environment", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Work Mac" }).click();
+  identities.mockReturnValue([localIdentity, { ...remoteIdentity, label: localIdentity.label }]);
+  await screen.rerender(renderSidebar());
+  await expect
+    .element(screen.getByRole("button", { name: "Filter by environment: Personal Mac (remote)" }))
+    .toBeVisible();
+  await expect.element(screen.getByText(remoteGrouped.title, { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText(localGrouped.title, { exact: true }))
+    .not.toBeInTheDocument();
+
+  identities.mockReturnValue([localIdentity]);
+  await screen.rerender(renderSidebar());
+  await expect
+    .element(screen.getByRole("button", { name: /Filter by environment/ }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByText(localPinned.title, { exact: true })).toBeVisible();
+  identities.mockReturnValue([localIdentity, remoteIdentity]);
+  await screen.rerender(renderSidebar());
+  await expect
+    .element(screen.getByRole("button", { name: "Filter by environment", exact: true }))
+    .toBeVisible();
+  await expect.element(screen.getByText(localGrouped.title, { exact: true })).toBeVisible();
+});
+
+it("intersects the environment and project filters in the grouped sidebar [ENV-2]", async () => {
+  await using _viewport = await useDesktopViewport();
+  const previousSettings = getClientSettings();
+  const previousProjectScope = useUiStateStore.getState().sidebarProjectScopeKeys;
+  using stack = new DisposableStack();
+  stack.defer(() => __setClientSettingsForTests(previousSettings));
+  stack.defer(() => useUiStateStore.getState().setSidebarProjectScopeKeys(previousProjectScope));
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+  useUiStateStore.getState().setSidebarProjectScopeKeys([]);
+  const local = project("Local repository");
+  const remote = { ...project("Remote repository"), environmentId: EnvironmentId.make("remote") };
+  const localThread = { ...threadShell(local.id, 1), title: "Local feature" };
+  const remoteThread = {
+    ...threadShell(remote.id, 1),
+    environmentId: remote.environmentId,
+    title: "Remote feature",
+  };
+  using _identities = vi.spyOn(environments, "useEnvironmentIdentities").mockReturnValue([
+    { environmentId: local.environmentId, label: "Personal Mac" },
+    { environmentId: remote.environmentId, label: "Work Mac" },
+  ]);
+  using _projects = vi.spyOn(entities, "useProjects").mockReturnValue([local, remote]);
+  using _threads = vi
+    .spyOn(entities, "useQuietThreadShells")
+    .mockReturnValue([localThread, remoteThread]);
+  await using screen = await render(
+    <SidebarProvider>
+      <div className="flex w-64 flex-col">
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </div>
+    </SidebarProvider>,
+  );
+
+  await expect.element(screen.getByText(localThread.title, { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(remoteThread.title, { exact: true })).toBeVisible();
+  await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
+  await page.getByRole("option", { name: /^Local repository/ }).click();
+  await expect
+    .element(screen.getByText(remoteThread.title, { exact: true }))
+    .not.toBeInTheDocument();
+
+  await screen.getByRole("button", { name: "Filter by environment", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Work Mac" }).click();
+  await expect
+    .element(screen.getByText(localThread.title, { exact: true }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(screen.getByText(remoteThread.title, { exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByTestId("sidebar-project-folder")).not.toBeInTheDocument();
+
+  await screen.getByRole("combobox", { name: "Projects: Local repository" }).click();
+  await page.getByRole("option", { name: "All projects" }).click();
+  await expect.element(screen.getByText(remoteThread.title, { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByText(localThread.title, { exact: true }))
+    .not.toBeInTheDocument();
+  await expect.element(screen.getByTestId("sidebar-project-folder")).toHaveLength(1);
+});
 
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads

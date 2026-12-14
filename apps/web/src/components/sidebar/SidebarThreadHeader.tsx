@@ -1,5 +1,6 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { HistoryIcon, ListFilterIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -12,11 +13,22 @@ import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuItemLabel, MenuSeparator } from "../ui/menu";
+import {
+  Menu,
+  MenuTrigger,
+  MenuPopup,
+  MenuItem,
+  MenuItemLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuRadioItemIndicator,
+  MenuSeparator,
+} from "../ui/menu";
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
+  environmentFilter: ReactNode;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
@@ -35,6 +47,7 @@ export interface SidebarThreadHeaderProps {
 
 export function SidebarThreadHeader({
   hasProjects,
+  environmentFilter,
   projectScope,
   onNewThread,
   newThreadDisabled,
@@ -127,6 +140,7 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
+        {environmentFilter}
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}
@@ -154,6 +168,53 @@ export function SidebarThreadHeader({
   );
 }
 
+export function SidebarEnvironmentFilter({
+  labelsById,
+  selectedId,
+  onSelect,
+}: {
+  labelsById: ReadonlyMap<EnvironmentId, string>;
+  selectedId: EnvironmentId | null;
+  onSelect: (environmentId: EnvironmentId | null) => void;
+}) {
+  const gt = useGT();
+  const labelCounts = new Map<string, number>();
+  for (const name of labelsById.values()) labelCounts.set(name, (labelCounts.get(name) ?? 0) + 1);
+  const options = [...labelsById].map(([id, name]) => ({
+    id,
+    name: labelCounts.get(name) === 1 ? name : `${name} (${id})`,
+  }));
+  const selected = options.find(({ id }) => id === selectedId);
+  const label =
+    selected === undefined
+      ? gt`Filter by environment`
+      : gt`Filter by environment: ${{ environment: selected.name }}`;
+  return (
+    <Menu>
+      <MenuTrigger
+        render={<SidebarHeaderIconButton label={label} isActive={selectedId !== null} />}
+      >
+        <ListFilterIcon aria-hidden />
+        {selectedId !== null ? (
+          <span aria-hidden className="absolute end-1 top-1 size-1.5 rounded-full bg-primary" />
+        ) : null}
+      </MenuTrigger>
+      <MenuPopup align="end" aria-label={gt`Filter by environment`}>
+        <MenuRadioGroup value={selectedId} onValueChange={onSelect}>
+          {[{ id: null, name: gt`All environments` }, ...options].map(({ id, name }) => (
+            <MenuRadioItem key={id === null ? "all" : `env:${id}`} value={id} closeOnClick>
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <MenuRadioItemIndicator />
+              </span>
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 export function SidebarHeaderIconButton({
   label,
   tooltip = label,
@@ -167,7 +228,7 @@ export function SidebarHeaderIconButton({
   children?: ReactNode;
 } & Omit<
   ComponentProps<typeof SidebarMenuButton>,
-  "children" | "className" | "tooltip" | "isActive" | "aria-label"
+  "children" | "className" | "tooltip" | "aria-label"
 >) {
   return (
     <SharedTooltipTrigger

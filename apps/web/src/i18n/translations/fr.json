@@ -8009,6 +8009,7 @@
   "3fa8f2db539948b2": "Chargement",
   "b655b62eded46c1a": "Impossible de charger les fils plus anciens. Réessayer",
   "08ff4b5e32bc46b8": "Aucun projet correspondant.",
+  "10b8321eae857f7c": "Aucun fil actif ne correspond à ces filtres",
   "6392f9e0f61ae70c": "Pas encore de projet",
   "19df05d390e2c3ae": "Afficher tous les projets",
   "84fa7d3765db7e84": "Aucun fil pour l’instant",
@@ -21816,6 +21817,8 @@
   "fb3e47fd490abb12": "Effacer la recherche de fils",
   "dc86c8aff6df73a3": ["Nouveau fil dans le projet actuel : Shift+clic (", ["shortcut"], ")"],
   "632c589328065f7f": "Nouveau fil dans le projet actuel : Shift+clic",
+  "144c36399c2bc6d0": "Filtrer par environnement",
+  "725b2dd019da7ca7": ["Filtrer par environnement : ", ["environment"]],
   "0470729a34dd357e": [
     "Utilise ",
     ["usage"],

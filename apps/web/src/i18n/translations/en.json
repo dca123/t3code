@@ -7823,6 +7823,7 @@
   "3fa8f2db539948b2": "Loading",
   "b655b62eded46c1a": "Could not load older threads. Retry",
   "08ff4b5e32bc46b8": "No matching projects.",
+  "10b8321eae857f7c": "No active threads match these filters",
   "6392f9e0f61ae70c": "No projects yet",
   "19df05d390e2c3ae": "Show all projects",
   "84fa7d3765db7e84": "No threads yet",
@@ -21441,6 +21442,8 @@
   "fb3e47fd490abb12": "Clear thread search",
   "dc86c8aff6df73a3": ["New thread in current project: Shift+click (", ["shortcut"], ")"],
   "632c589328065f7f": "New thread in current project: Shift+click",
+  "144c36399c2bc6d0": "Filter by environment",
+  "725b2dd019da7ca7": ["Filter by environment: ", ["environment"]],
   "0470729a34dd357e": [
     "Using ",
     ["usage"],

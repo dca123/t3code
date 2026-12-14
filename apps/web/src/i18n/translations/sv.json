@@ -7900,6 +7900,7 @@
   "3fa8f2db539948b2": "Läser in",
   "b655b62eded46c1a": "Kunde inte läsa in äldre trådar. Försök igen",
   "08ff4b5e32bc46b8": "Inga matchande projekt.",
+  "10b8321eae857f7c": "Inga aktiva trådar matchar de här filtren",
   "6392f9e0f61ae70c": "Inga projekt än",
   "19df05d390e2c3ae": "Visa alla projekt",
   "84fa7d3765db7e84": "Inga trådar än",
@@ -21592,6 +21593,8 @@
   "fb3e47fd490abb12": "Rensa trådsökningen",
   "dc86c8aff6df73a3": ["Ny tråd i aktuellt projekt: Shift+klick (", ["shortcut"], ")"],
   "632c589328065f7f": "Ny tråd i aktuellt projekt: Shift+klick",
+  "144c36399c2bc6d0": "Filtrera efter miljö",
+  "725b2dd019da7ca7": ["Filtrera efter miljö: ", ["environment"]],
   "0470729a34dd357e": [
     "Använder ",
     ["usage"],
