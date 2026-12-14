@@ -62,8 +62,10 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 15
     outputs:
-      artifact-id: ${{ steps.signed.outputs.artifact-id }}
-      artifact-digest: ${{ steps.signed.outputs.artifact-digest }}
+      artifact-id: ${{ steps.receipt.outputs.artifact-id }}
+      artifact-digest: ${{ steps.receipt.outputs.artifact-digest }}
+      zip-sha256: ${{ steps.package.outputs.zip-sha256 }}
+      manifest-sha256: ${{ steps.package.outputs.manifest-sha256 }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -107,12 +109,18 @@ jobs:
           T3_FORK_SIGNING_PASSWORD: ${{ secrets.T3_FORK_SIGNING_PASSWORD }}
         run: /bin/bash scripts/fork-distribution/sign-handoff.sh "$RUNNER_TEMP/fork-mac-app"
 
-      - name: Package and verify the signed release files
+      - name: Package and verify the signed ZIP, T3 Connect config, and update manifest
+        id: package
+        shell: bash
         env:
           FORK_BUILD_VERSION: ${{ inputs.version }}
         run: |
+          release_dir="$RUNNER_TEMP/fork-mac-release"
           node scripts/fork-distribution/mac.mjs package-signed "$RUNNER_TEMP/fork-mac-app/"*.app \
-            "$FORK_BUILD_VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/fork-mac-release"
+            "$FORK_BUILD_VERSION" "$GITHUB_SHA" "$release_dir"
+          zip_sum=$(shasum -a 256 "$release_dir/T3-Code-$FORK_BUILD_VERSION-mac-arm64.zip")
+          manifest_sum=$(shasum -a 256 "$release_dir/latest-mac.yml")
+          printf 'zip-sha256=%s\nmanifest-sha256=%s\n' "${zip_sum%% *}" "${manifest_sum%% *}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: signed
@@ -123,73 +131,33 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      - name: Remove signing credentials if signing was interrupted
-        if: always()
-        run: /bin/rm -rf -- "$RUNNER_TEMP/fork-mac-credentials"
-
-  verify-publication:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'dca123/t3code' && github.ref == 'refs/heads/main' && inputs.publish
-    needs: signed-mac
-    permissions:
-      contents: read
-    runs-on: macos-26
-    timeout-minutes: 15
-    outputs:
-      artifact-id: ${{ steps.verified.outputs.artifact-id }}
-      artifact-digest: ${{ steps.verified.outputs.artifact-digest }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version-file: package.json
-          package-manager-cache: false
-
-      - name: Require the signing job's artifact ID and digest
+      - name: Record the immutable artifact receipt
+        id: receipt
         shell: bash
         env:
-          SIGNED_ID: ${{ needs.signed-mac.outputs.artifact-id }}
-          SIGNED_DIGEST: ${{ needs.signed-mac.outputs.artifact-digest }}
+          SIGNED_ID: ${{ steps.signed.outputs.artifact-id }}
+          SIGNED_DIGEST: ${{ steps.signed.outputs.artifact-digest }}
         run: |
           [[ "$SIGNED_ID" =~ ^[1-9][0-9]*$ && "$SIGNED_DIGEST" =~ ^[0-9a-f]{64}$ ]] || {
             echo '::error::Missing or invalid signed job artifact ID or SHA-256'
             exit 1
           }
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.signed-mac.outputs.artifact-id }}
-          path: ${{ runner.temp }}/fork-signed-download
-          skip-decompress: true
-          digest-mismatch: error
-
-      - name: Verify the signed app, T3 Connect config, and update metadata
-        id: verified
-        shell: bash
-        env:
-          SIGNED_ID: ${{ needs.signed-mac.outputs.artifact-id }}
-          SIGNED_DIGEST: ${{ needs.signed-mac.outputs.artifact-digest }}
-          FORK_BUILD_VERSION: ${{ inputs.version }}
-        run: |
-          node scripts/fork-distribution/mac.mjs prepare-release "$RUNNER_TEMP/fork-signed-download/"*.zip \
-            "$SIGNED_DIGEST" "$FORK_BUILD_VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/fork-publication"
-          node scripts/fork-distribution/mac.mjs verify-release \
-            "$RUNNER_TEMP/fork-publication" "$FORK_BUILD_VERSION" "$GITHUB_SHA"
           printf 'artifact-id=%s\nartifact-digest=%s\n' "$SIGNED_ID" "$SIGNED_DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Remove signing credentials if signing was interrupted
+        if: always()
+        run: /bin/rm -rf -- "$RUNNER_TEMP/fork-mac-credentials"
 
   publish-mac:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'dca123/t3code' && github.ref == 'refs/heads/main' && inputs.publish
-    needs: verify-publication
+    needs: signed-mac
     permissions:
       actions: read
       contents: write
     concurrency:
       group: fork-mac-stable-release
       cancel-in-progress: false
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Publish verified assets through the fork release API
@@ -198,8 +166,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORK_PUBLISH: ${{ inputs.publish }}
           FORK_BUILD_VERSION: ${{ inputs.version }}
-          SIGNED_ID: ${{ needs.verify-publication.outputs.artifact-id }}
-          SIGNED_DIGEST: ${{ needs.verify-publication.outputs.artifact-digest }}
+          SIGNED_ID: ${{ needs.signed-mac.outputs.artifact-id }}
+          SIGNED_DIGEST: ${{ needs.signed-mac.outputs.artifact-digest }}
+          SIGNED_ZIP_SHA256: ${{ needs.signed-mac.outputs.zip-sha256 }}
+          SIGNED_MANIFEST_SHA256: ${{ needs.signed-mac.outputs.manifest-sha256 }}
         run: |
           source_dir="$RUNNER_TEMP/fork-release-source"
           env -u GH_TOKEN git init -q "$source_dir"

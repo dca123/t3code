@@ -502,6 +502,19 @@ async function packageSigned(app, version, commit, destination) {
 }
 
 async function main([command, ...args]) {
+  if (command === "prepare-release" && args.length === 5) {
+    const [artifact, digest, version, commit, dir] = args;
+    checkVersion(version);
+    checkCommit(commit);
+    await prepareRelease(
+      NodePath.resolve(artifact),
+      digest,
+      version,
+      commit,
+      NodePath.resolve(dir),
+    );
+    return;
+  }
   requireThat(
     // oxlint-disable-next-line t3code/no-global-process-runtime -- Signing runs without workspace dependencies.
     NodeOS.platform() === "darwin" && NodeOS.arch() === "arm64",
@@ -530,20 +543,8 @@ async function main([command, ...args]) {
     const [app, version, commit, dir] = args;
     checkVersion(version);
     checkCommit(commit);
+    verifyWorkflowContext(commit);
     await packageSigned(NodePath.resolve(app), version, commit, NodePath.resolve(dir));
-    return;
-  }
-  if (command === "prepare-release" && args.length === 5) {
-    const [artifact, digest, version, commit, dir] = args;
-    checkVersion(version);
-    checkCommit(commit);
-    await prepareRelease(
-      NodePath.resolve(artifact),
-      digest,
-      version,
-      commit,
-      NodePath.resolve(dir),
-    );
     return;
   }
   if (command === "verify-release" && args.length === 3) {

@@ -235,6 +235,8 @@ async function main() {
     FORK_BUILD_VERSION: version,
     SIGNED_ID: id,
     SIGNED_DIGEST: digest,
+    SIGNED_ZIP_SHA256: zipSHA256,
+    SIGNED_MANIFEST_SHA256: manifestSHA256,
   } = env;
   requireThat(
     GITHUB_ACTIONS === "true" &&
@@ -252,7 +254,7 @@ async function main() {
       /^[0-9a-f]{40}$/.test(commit) &&
       /^[1-9][0-9]*$/.test(run) &&
       /^[1-9][0-9]*$/.test(id) &&
-      /^[0-9a-f]{64}$/.test(digest) &&
+      [digest, zipSHA256, manifestSHA256].every((sha256) => /^[0-9a-f]{64}$/.test(sha256)) &&
       temp,
     "Missing or invalid verified artifact receipt",
   );
@@ -290,11 +292,15 @@ async function main() {
       ],
       { env, stdio: "inherit" },
     );
-    const assets = await Promise.all([
+    const [zip, manifest] = await Promise.all([
       localAsset(releaseDir, `T3-Code-${version}-mac-arm64.zip`, "application/zip"),
       localAsset(releaseDir, "latest-mac.yml", "application/yaml"),
     ]);
-    await publishRelease(api, { version, commit, assets });
+    requireThat(
+      zip.digest === `sha256:${zipSHA256}` && manifest.digest === `sha256:${manifestSHA256}`,
+      "Downloaded release files differ from the files verified by the signer",
+    );
+    await publishRelease(api, { version, commit, assets: [zip, manifest] });
     console.log(`Verified assets for https://github.com/${repository}/releases/tag/v${version}`);
   } finally {
     await NodeFSP.rm(scratch, { recursive: true, force: true });
