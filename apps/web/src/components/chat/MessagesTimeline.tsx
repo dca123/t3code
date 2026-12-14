@@ -129,6 +129,7 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
 import { TimelineMinimap } from "./TimelineMinimap";
+import { ScrollToMessageStartButton } from "./TimelineOverlays";
 import {
   type TimelineRowSharedState,
   type TimelineRowActivityState,
@@ -965,6 +966,39 @@ const ConversationTimeline = memo(function ConversationTimeline({
     size: true,
   };
 
+  const [scrollToStartMessageId, setScrollToStartMessageId] = useState<MessageId | null>(null);
+  // Keyed by thread: switching threads moves scrollTop without the reader scrolling.
+  const lastScrollRef = useRef<{ readonly listKey: string; readonly top: number } | null>(null);
+  // The jump itself scrolls up through the message; it must not offer the button again.
+  const jumpedToStartRowIdRef = useRef<string | null>(null);
+  // Offered only while the reader scrolls up through a message whose start is still well above
+  // the view; scrolling down or nearing the start takes it away.
+  const refreshScrollToMessageStart = (viewport: HTMLElement) => {
+    const previous = lastScrollRef.current;
+    lastScrollRef.current = { listKey: listIdentityKey, top: viewport.scrollTop };
+    const previousTop = previous?.listKey === listIdentityKey ? previous.top : null;
+    if (previousTop === null || viewport.scrollTop > previousTop) {
+      jumpedToStartRowIdRef.current = null;
+      setScrollToStartMessageId(null);
+      return;
+    }
+    if (viewport.scrollTop === previousTop) return;
+    const viewportTop = viewport.getBoundingClientRect().top;
+    const distance = Math.max(160, viewport.clientHeight / 2);
+    const element = [
+      ...viewport.querySelectorAll<HTMLElement>('[data-timeline-row-kind="message"]'),
+    ].find((row) => {
+      const rect = row.getBoundingClientRect();
+      return rect.top < viewportTop - distance && rect.bottom > viewportTop;
+    });
+    const rowId = element?.dataset.timelineRowId;
+    const row =
+      rowId === undefined || rowId === jumpedToStartRowIdRef.current
+        ? undefined
+        : rows.find((row) => row.id === rowId);
+    setScrollToStartMessageId(row?.kind === "message" ? row.message.id : null);
+  };
+
   const refreshMinimap = useStableCallback(() => {
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
@@ -1027,6 +1061,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       viewport !== undefined &&
         viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
     );
+    if (viewport) refreshScrollToMessageStart(viewport);
   });
 
   const minimapRefreshFrameRef = useRef<number | null>(null);
@@ -1795,6 +1830,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
               ListHeaderComponent={listHeader}
               ListFooterComponent={timelineListFooter}
             />
+            {scrollToStartMessageId === null || findActive ? null : (
+              <ScrollToMessageStartButton
+                onScrollToStart={() => {
+                  jumpedToStartRowIdRef.current =
+                    rows.find(
+                      (row) => row.kind === "message" && row.message.id === scrollToStartMessageId,
+                    )?.id ?? null;
+                  setScrollToStartMessageId(null);
+                  scrollToMessageStart(scrollToStartMessageId);
+                }}
+              />
+            )}
             <TimelineMinimap
               items={minimapItems}
               hasPersistentGutter={minimapHasPersistentGutter}

@@ -1,5 +1,5 @@
 import { T } from "gt-react";
-import { ChevronDownIcon, PaperclipIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, PaperclipIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
 
@@ -16,6 +16,24 @@ export function WorkspaceFileDropOverlay() {
         <PaperclipIcon className="size-4 text-primary" aria-hidden="true" />
         <T>Drop files to attach</T>
       </div>
+    </div>
+  );
+}
+
+/** Shown while the reader scrolls up through a message whose start is well above the view. */
+export function ScrollToMessageStartButton(props: { readonly onScrollToStart: () => void }) {
+  return (
+    <div className="chat-scroll-to-bottom pointer-events-none absolute top-2 z-30 flex justify-center py-1.5">
+      <Button
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={props.onScrollToStart}
+        className="pointer-events-auto"
+        size="xs"
+        variant="glass"
+      >
+        <ChevronUpIcon className="size-3.5" />
+        <T>Scroll to start of message</T>
+      </Button>
     </div>
   );
 }
