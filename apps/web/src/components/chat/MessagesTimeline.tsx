@@ -1,3 +1,4 @@
+import { ScrollToMessageStartButton } from "./TimelineOverlays";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -93,6 +94,7 @@ import {
   type RememberedTimelinePosition,
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
+import { AirmailMargins } from "./AirmailMargins";
 import { AssistantDraftHighlights } from "./AssistantDraftHighlights";
 import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
@@ -129,7 +131,6 @@ import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
 import { TimelineMinimap } from "./TimelineMinimap";
-import { ScrollToMessageStartButton } from "./TimelineOverlays";
 import {
   type TimelineRowSharedState,
   type TimelineRowActivityState,
@@ -265,6 +266,7 @@ interface MessagesTimelineProps {
   onRespondToApproval?: TimelineRowSharedState["onRespondToApproval"];
   citationRequest?: AssistantCitationRequest | null;
   citationHistory?: CitedHistory;
+  showMargins?: boolean;
   citationDraftTarget?: ComposerThreadTarget;
   onCiteAssistantText?: (
     citation: AssistantCitation,
@@ -408,6 +410,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   citationRequest = null,
   citationHistory = CITED_HISTORY_LOADING,
   onCiteAssistantText,
+  showMargins,
   citationDraftTarget,
   onReplyToResponse,
   isWorking,
@@ -524,11 +527,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
   let paintedExpandedRunIds = expandedRunIds;
   let paintedExpandedWorkGroupIds = expandedWorkGroupIds;
   let paintedExpandedAttemptIds = expandedAttemptIds;
+  const [jumpTarget, setJumpTarget] = useState<MessageId | null>(null);
+  const readerScroll = useRef<number | null>(null);
   const identityChanged = listState.identity !== listIdentityKey;
   const { rememberedPosition, workGroupViewState } = identityChanged
     ? timelineListStateFor(listIdentityKey)
     : listState;
   if (identityChanged) {
+    setJumpTarget(null);
     setPlayingAudioRows(new Map());
     setListState({
       identity: listIdentityKey,
@@ -797,7 +803,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   // Run status/timestamps change per stream event; keep them out of shared row context.
   const runs = useStableHandoffRuns(runsProp);
-  const minimapItems = deriveTimelineMinimapItems(rows);
+  const minimapItems = showMargins ? [] : deriveTimelineMinimapItems(rows);
   const minimapRowIndices = minimapItems.map((item) => item.rowIndex);
   const restoreRowIndex =
     restoringThreadPosition && rememberedPosition?.atEnd === false
@@ -846,6 +852,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     });
   });
+
   const restoreReady = restoringThreadPosition && rows.length > 0;
   // Z: syncs LegendList's scroll position with which thread it shows. The list
   // is not keyed per thread and reports no "new data" event, and the restore
@@ -857,6 +864,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const list = listRef.current;
     const viewport = viewportRef.current;
     if (!restoreReady || !list || !viewport) return;
+    readerScroll.current = null;
     return startTimelinePositionRestore({
       list,
       viewport,
@@ -966,39 +974,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
     size: true,
   };
 
-  const [scrollToStartMessageId, setScrollToStartMessageId] = useState<MessageId | null>(null);
-  // Keyed by thread: switching threads moves scrollTop without the reader scrolling.
-  const lastScrollRef = useRef<{ readonly listKey: string; readonly top: number } | null>(null);
-  // The jump itself scrolls up through the message; it must not offer the button again.
-  const jumpedToStartRowIdRef = useRef<string | null>(null);
-  // Offered only while the reader scrolls up through a message whose start is still well above
-  // the view; scrolling down or nearing the start takes it away.
-  const refreshScrollToMessageStart = (viewport: HTMLElement) => {
-    const previous = lastScrollRef.current;
-    lastScrollRef.current = { listKey: listIdentityKey, top: viewport.scrollTop };
-    const previousTop = previous?.listKey === listIdentityKey ? previous.top : null;
-    if (previousTop === null || viewport.scrollTop > previousTop) {
-      jumpedToStartRowIdRef.current = null;
-      setScrollToStartMessageId(null);
-      return;
-    }
-    if (viewport.scrollTop === previousTop) return;
-    const viewportTop = viewport.getBoundingClientRect().top;
-    const distance = Math.max(160, viewport.clientHeight / 2);
-    const element = [
-      ...viewport.querySelectorAll<HTMLElement>('[data-timeline-row-kind="message"]'),
-    ].find((row) => {
-      const rect = row.getBoundingClientRect();
-      return rect.top < viewportTop - distance && rect.bottom > viewportTop;
-    });
-    const rowId = element?.dataset.timelineRowId;
-    const row =
-      rowId === undefined || rowId === jumpedToStartRowIdRef.current
-        ? undefined
-        : rows.find((row) => row.id === rowId);
-    setScrollToStartMessageId(row?.kind === "message" ? row.message.id : null);
-  };
-
   const refreshMinimap = useStableCallback(() => {
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
@@ -1061,7 +1036,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
       viewport !== undefined &&
         viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1,
     );
-    if (viewport) refreshScrollToMessageStart(viewport);
   });
 
   const minimapRefreshFrameRef = useRef<number | null>(null);
@@ -1108,6 +1082,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
             workGroupState: workGroupViewState,
           },
         };
+        const previous = readerScroll.current;
+        if (previous !== null && previous !== measured.scrollOffset) {
+          readerScroll.current = measured.scrollOffset;
+          const entry = index === undefined ? undefined : rows[index];
+          const target =
+            measured.scrollOffset < previous &&
+            measured.offsetWithinRow >= state.scrollLength / 2 &&
+            entry?.kind === "message" &&
+            entry.message.role === "assistant"
+              ? entry.message.id
+              : null;
+          if (target !== jumpTarget) setJumpTarget(target);
+        }
         lastRememberedRef.current = { data: rows, threadKey: listIdentityKey, position: measured };
         rememberTimelinePosition(listIdentityKey, measured, followingEnd);
       }
@@ -1531,6 +1518,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
       ? preserveReadingPosition(scrollNode, shouldPreserveReadingPosition)
       : undefined;
     const stopListeningToViewportNavigation = viewport?.subscribe((navigation) => {
+      if (showMargins && scrollNode) {
+        if (navigation.source === "command") {
+          readerScroll.current = null;
+          setJumpTarget(null);
+        } else if (navigation.source !== "pointer" || navigation.onScrollbar) {
+          readerScroll.current = scrollNode.scrollTop;
+        }
+      }
       if (
         (navigation.source === "wheel" || navigation.source === "key") &&
         navigation.direction === "up" &&
@@ -1572,6 +1567,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       stopPreservingReadingPosition?.();
       stopRememberingRelease?.();
       cancelAutoLoadSettleFrame();
+      readerScroll.current = null;
       headerSizeRef.current = 0;
       if (contentSizeFrame !== null) cancelAnimationFrame(contentSizeFrame);
       detachViewport?.();
@@ -1759,6 +1755,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             ref={attachTimelineViewportElement}
             className="relative h-full min-h-0"
             data-assistant-citation-viewport="true"
+            data-show-margins={showMargins || undefined}
             // Scopes the find ::highlight rules in index.css to a timeline that is searching.
             data-thread-find-highlights={findActive ? "" : undefined}
           >
@@ -1779,69 +1776,73 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 onCite={onCiteAssistantText}
               />
             ) : null}
-            <LegendList<MessagesTimelineRow>
-              ref={setTimelineList}
-              data={rows}
-              extraData={listExtraData}
-              keyExtractor={keyExtractor}
-              getItemType={getItemType}
-              renderItem={renderItem}
-              estimatedItemSize={90}
-              initialScrollAtEnd={
-                !findActive && citationRequest === null && rememberedPosition?.atEnd !== false
-              }
-              // Legend needs a data refresh to mount new pins without a scroll event.
-              dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
-              {...(alwaysRender ? { alwaysRender } : {})}
-              onLoad={handleListLoad}
-              {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-              contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
-              maintainScrollAtEnd={
-                citationPositioning ||
-                (restoringThreadPosition && rememberedPosition?.atEnd === false) ||
-                anchoredEndSpace ||
-                !liveFollowEnabled ||
-                fullscreenAppRowId !== null
-                  ? false
-                  : isWorking && !syncing && !prefersReducedMotion && settlingListIdentity === null
-                    ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
-                    : TIMELINE_MAINTAIN_SCROLL_AT_END
-              }
-              // A restore owns the scroll position until it lands. Anchoring would
-              // move it for the previous thread's header as the list swaps threads.
-              maintainVisibleContentPosition={
-                findActive || citationPositioning || restoringThreadPosition
-                  ? false
-                  : maintainVisibleContentPosition
-              }
-              maintainScrollAtEndThreshold={1}
-              onScroll={handleScroll}
-              onItemSizeChanged={scheduleMinimapRefresh}
-              onMetricsChange={handleListMetricsChange}
-              // Keyboard scrolling only moves the focused element; F6 and clicks land here.
-              tabIndex={-1}
-              data-workspace-focus-default
-              // LegendList defaults this to true and writes inline overflowX: "auto", overriding overflow-x-hidden.
-              showsHorizontalScrollIndicator={false}
-              className={cn(
-                "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
-                topFadeEnabled && "topbar-scroll-fade",
-              )}
-              ListHeaderComponent={listHeader}
-              ListFooterComponent={timelineListFooter}
-            />
-            {scrollToStartMessageId === null || findActive ? null : (
+            {jumpTarget && !findActive && !citationPositioning && !restoringThreadPosition && (
               <ScrollToMessageStartButton
-                onScrollToStart={() => {
-                  jumpedToStartRowIdRef.current =
-                    rows.find(
-                      (row) => row.kind === "message" && row.message.id === scrollToStartMessageId,
-                    )?.id ?? null;
-                  setScrollToStartMessageId(null);
-                  scrollToMessageStart(scrollToStartMessageId);
-                }}
+                onScrollToStart={() => scrollToMessageStart(jumpTarget)}
               />
             )}
+            <AirmailMargins
+              rows={rows}
+              thread={showMargins && onCiteAssistantText ? citationThreadRef : null}
+              target={citationDraftTarget}
+              reveal={scrollToMessageStart}
+              edit={(citation, anchor) => onCiteAssistantText?.(citation, anchor, "comment")}
+            >
+              <LegendList<MessagesTimelineRow>
+                ref={setTimelineList}
+                data={rows}
+                extraData={listExtraData}
+                keyExtractor={keyExtractor}
+                getItemType={getItemType}
+                renderItem={renderItem}
+                estimatedItemSize={90}
+                initialScrollAtEnd={
+                  !findActive && citationRequest === null && rememberedPosition?.atEnd !== false
+                }
+                // Legend needs a data refresh to mount new pins without a scroll event.
+                dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
+                {...(alwaysRender ? { alwaysRender } : {})}
+                onLoad={handleListLoad}
+                {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+                contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
+                maintainScrollAtEnd={
+                  citationPositioning ||
+                  (restoringThreadPosition && rememberedPosition?.atEnd === false) ||
+                  anchoredEndSpace ||
+                  !liveFollowEnabled ||
+                  fullscreenAppRowId !== null
+                    ? false
+                    : isWorking &&
+                        !syncing &&
+                        !prefersReducedMotion &&
+                        settlingListIdentity === null
+                      ? TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH
+                      : TIMELINE_MAINTAIN_SCROLL_AT_END
+                }
+                // A restore owns the scroll position until it lands. Anchoring would
+                // move it for the previous thread's header as the list swaps threads.
+                maintainVisibleContentPosition={
+                  findActive || citationPositioning || restoringThreadPosition
+                    ? false
+                    : maintainVisibleContentPosition
+                }
+                maintainScrollAtEndThreshold={1}
+                onScroll={handleScroll}
+                onItemSizeChanged={scheduleMinimapRefresh}
+                onMetricsChange={handleListMetricsChange}
+                // Keyboard scrolling only moves the focused element; F6 and clicks land here.
+                tabIndex={-1}
+                data-workspace-focus-default
+                // LegendList defaults this to true and writes inline overflowX: "auto", overriding overflow-x-hidden.
+                showsHorizontalScrollIndicator={false}
+                className={cn(
+                  "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
+                  topFadeEnabled && "topbar-scroll-fade",
+                )}
+                ListHeaderComponent={listHeader}
+                ListFooterComponent={timelineListFooter}
+              />
+            </AirmailMargins>
             <TimelineMinimap
               items={minimapItems}
               hasPersistentGutter={minimapHasPersistentGutter}
@@ -2305,7 +2306,10 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   );
 
   return (
-    <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
+    <div
+      data-work-receipt={row.duration && !error && !loading && !row.expanded ? "" : undefined}
+      className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1"
+    >
       <div className="relative flex items-center gap-1">
         <button
           type="button"
@@ -2315,10 +2319,15 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
           aria-busy={loading}
           className="flex cursor-pointer select-none items-center gap-1 rounded-md px-1 text-sm leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
         >
-          <span>
+          <span data-work-label="">
             {row.label}
             {error ? ` · ${error}` : ""}
           </span>
+          {row.duration && (
+            <span className="hidden" aria-hidden data-work-duration="">
+              {row.duration}
+            </span>
+          )}
           {row.expanded ? (
             <ChevronDownIcon className="size-3.5" />
           ) : (

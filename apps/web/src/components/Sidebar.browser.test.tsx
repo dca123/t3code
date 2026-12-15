@@ -274,14 +274,19 @@ it("filters pinned, no-project, and grouped threads by environment ID without na
   await expect.element(screen.getByText(remoteGrouped.title, { exact: true })).toBeVisible();
   await expect.element(screen.getByText(localPinned.title, { exact: true })).toBeVisible();
 
-  screen.getByRole("button", { name: "Filter by environment", exact: true }).element().focus();
+  screen
+    .getByRole("combobox", { name: /Filter by project and environment/ })
+    .element()
+    .focus();
   await userEvent.keyboard("{Enter}");
   await expect
-    .element(page.getByRole("menuitemradio", { name: "All environments" }))
-    .toHaveAttribute("aria-checked", "true");
-  await userEvent.keyboard("{End}{Enter}");
+    .element(page.getByRole("option", { name: "All environments" }))
+    .toHaveAttribute("aria-selected", "true");
+  await userEvent.keyboard("Work Mac{Enter}");
 
-  const selectedFilter = screen.getByRole("button", { name: "Filter by environment: Work Mac" });
+  const selectedFilter = screen.getByRole("combobox", {
+    name: /Filter by project and environment.*Work Mac/,
+  });
   await expect.element(selectedFilter).toHaveFocus();
   await expect.element(screen.getByText(remoteGrouped.title, { exact: true })).toBeVisible();
   await expect
@@ -300,20 +305,20 @@ it("filters pinned, no-project, and grouped threads by environment ID without na
 
   await selectedFilter.click();
   await expect
-    .element(page.getByRole("menuitemradio", { name: "Work Mac" }))
-    .toHaveAttribute("aria-checked", "true");
+    .element(page.getByRole("option", { name: "Work Mac" }))
+    .toHaveAttribute("aria-selected", "true");
 
-  await page.getByRole("menuitemradio", { name: "All environments" }).click();
+  await page.getByRole("option", { name: "All environments" }).click();
   await expect.element(search).toHaveValue("Scope");
   await expect.element(results.getByRole("option")).toHaveLength(3);
   await screen.getByRole("button", { name: "Clear thread search" }).click();
 
-  await screen.getByRole("button", { name: "Filter by environment", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Work Mac" }).click();
+  await screen.getByRole("combobox", { name: /Filter by project and environment/ }).click();
+  await page.getByRole("option", { name: "Work Mac" }).click();
   identities.mockReturnValue([localIdentity, { ...remoteIdentity, label: localIdentity.label }]);
   await screen.rerender(renderSidebar());
   await expect
-    .element(screen.getByRole("button", { name: "Filter by environment: Personal Mac (remote)" }))
+    .element(screen.getByRole("combobox", { name: /Personal Mac \(remote\)/ }))
     .toBeVisible();
   await expect.element(screen.getByText(remoteGrouped.title, { exact: true })).toBeVisible();
   await expect
@@ -323,13 +328,13 @@ it("filters pinned, no-project, and grouped threads by environment ID without na
   identities.mockReturnValue([localIdentity]);
   await screen.rerender(renderSidebar());
   await expect
-    .element(screen.getByRole("button", { name: /Filter by environment/ }))
+    .element(screen.getByRole("combobox", { name: /Filter by project and environment/ }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByText(localPinned.title, { exact: true })).toBeVisible();
   identities.mockReturnValue([localIdentity, remoteIdentity]);
   await screen.rerender(renderSidebar());
   await expect
-    .element(screen.getByRole("button", { name: "Filter by environment", exact: true }))
+    .element(screen.getByRole("combobox", { name: /Filter by project and environment/ }))
     .toBeVisible();
   await expect.element(screen.getByText(localGrouped.title, { exact: true })).toBeVisible();
 });
@@ -369,14 +374,14 @@ it("intersects the environment and project filters in the grouped sidebar [ENV-2
 
   await expect.element(screen.getByText(localThread.title, { exact: true })).toBeVisible();
   await expect.element(screen.getByText(remoteThread.title, { exact: true })).toBeVisible();
-  await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
+  await screen.getByRole("combobox", { name: /Filter by project and environment/ }).click();
   await page.getByRole("option", { name: /^Local repository/ }).click();
   await expect
     .element(screen.getByText(remoteThread.title, { exact: true }))
     .not.toBeInTheDocument();
 
-  await screen.getByRole("button", { name: "Filter by environment", exact: true }).click();
-  await page.getByRole("menuitemradio", { name: "Work Mac" }).click();
+  await screen.getByRole("combobox", { name: /Filter by project and environment/ }).click();
+  await page.getByRole("option", { name: "Work Mac" }).click();
   await expect
     .element(screen.getByText(localThread.title, { exact: true }))
     .not.toBeInTheDocument();
@@ -385,7 +390,9 @@ it("intersects the environment and project filters in the grouped sidebar [ENV-2
     .not.toBeInTheDocument();
   await expect.element(screen.getByTestId("sidebar-project-folder")).not.toBeInTheDocument();
 
-  await screen.getByRole("combobox", { name: "Projects: Local repository" }).click();
+  await screen
+    .getByRole("combobox", { name: /Filter by project and environment.*Local repository/ })
+    .click();
   await page.getByRole("option", { name: "All projects" }).click();
   await expect.element(screen.getByText(remoteThread.title, { exact: true })).toBeVisible();
   await expect
@@ -730,13 +737,13 @@ describe("sidebar thread card layout", () => {
   const RUNNING_TERMINALS = ["term-1"];
   // Heights per thread state, in the order above, including the li's py-0.5.
   it.each([
-    { name: "default", layout: {}, heights: [82, 82, 82, 82, 82] },
+    { name: "default", layout: {}, heights: [40, 40, 40, 40, 40] },
     // Heights are measured back at the 16px default, so the card must scale with its contents.
     {
       name: "default, 20px interface font",
       layout: {},
       fontSize: 20,
-      heights: [82, 82, 82, 82, 82],
+      heights: [40, 40, 40, 40, 40],
     },
     {
       name: "title beside the project icon",
@@ -910,7 +917,7 @@ describe("sidebar thread card layout", () => {
     {
       name: "two environments, default layout",
       layout: {},
-      heights: [82, 82, 82, 82, 82],
+      heights: [40, 40, 40, 40, 40],
       environments: 2,
     },
     {

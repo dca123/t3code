@@ -42,12 +42,19 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 export function extensionStatusBannerItem(
   statuses: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]>,
 ): ComposerBannerStackItem | null {
-  if (statuses.length === 0) return null;
+  const labels = statuses
+    .map(({ key, text }) =>
+      key === "thread-instructions"
+        ? text.replace(/^(?:Personal|Project) home(?: \| |$)/, "")
+        : text,
+    )
+    .filter(Boolean);
+  if (!labels.length) return null;
   return {
     id: "pi-extension-status",
     variant: "default",
     icon: <span>▸</span>,
-    title: <output>{`Pi · ${statuses.map((status) => status.text).join(" · ")}`}</output>,
+    title: <output>{`Pi · ${labels.join(" · ")}`}</output>,
   };
 }
 

@@ -88,6 +88,7 @@ function ResponseCard({
   return (
     // One copy boundary for the card and its comment, so a copied card carries the comment once.
     <span
+      data-airmail-response-card={title === undefined ? "" : undefined}
       data-markdown-copy={copyMarkdown}
       className={cn("block", !leading && "mt-[0.65rem]", !trailing && "mb-[0.65rem]")}
     >
@@ -315,11 +316,12 @@ export function AssistantCitationChip({
       kind="citation"
       contentEditable={false}
       data-assistant-citation-chip="true"
+      data-editing-comment={commentOpen || undefined}
       data-markdown-copy={serializeAssistantCitation(citation)}
     >
       {composerSourceLink}
       {citation.comment && catalog ? (
-        <span className="max-w-48 truncate">
+        <span data-citation-chip-text="" className="max-w-48 truncate">
           {renderSkillInlineMarkdownChildren(
             citation.comment,
             catalog.skills,

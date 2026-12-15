@@ -274,8 +274,9 @@ import { observeResize } from "~/lib/observeResize";
 
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { m as resolveMessage } from "../../i18n/messages";
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon, EllipsisIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { AssistantCitationSkillsContext } from "./AssistantCitationCommentEditor";
@@ -1223,6 +1224,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
   const isMobileViewport = useMediaQuery("max-sm");
+  const [toolsTarget, setToolsTarget] = useState<string | null>(null);
+  const toolsOpen = toolsTarget === composerDraftTargetKey;
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [composerSubmissionError, setComposerSubmissionError] = useState<string | null>(null);
@@ -3948,7 +3951,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           window.cancelAnimationFrame(composerBlurFrameRef.current);
           composerBlurFrameRef.current = null;
         }
-        flushSync(() => setIsComposerFocused(true));
+        flushSync(() => {
+          setIsComposerFocused(true);
+          setToolsTarget(composerDraftTargetKey);
+        });
         const shell = composerFormRef.current?.closest('[data-slot="composer-shell"]');
         const trigger = Array.from(
           shell?.querySelectorAll<HTMLButtonElement>(
@@ -4110,6 +4116,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       canInsertComposerText,
       foldPastedText,
       composerDraftTarget,
+      composerDraftTargetKey,
       composerModelOptions,
       isEditingQueuedMessage,
       composerCursor,
@@ -4205,6 +4212,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
+  const controls = (
+    <div
+      ref={attachExpandedComposerControls}
+      data-chat-composer-controls="footer"
+      data-chat-composer-footer-controls="true"
+      className={cn(
+        "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
+        dictationTakesFooter && "hidden",
+      )}
+    >
+      {composerControls}
+    </div>
+  );
+  const oneLine =
+    !isMobileViewport &&
+    pendingUserInputs.length === 0 &&
+    !showProviderUnavailable &&
+    speechInput.state.phase === "idle" &&
+    !composerSubmissionError &&
+    !providerInputSubmissionError;
   const composerAttachButton = showComposerAttachAction ? (
     <ComposerAttachButton
       onOpenPicker={() => composerAttachInputRef.current?.click()}
@@ -4245,6 +4272,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           activeElement instanceof Element &&
           activeElement.closest('[data-testid="composer-editor"]')
         ) {
+          setToolsTarget(null);
           onTypingGuardFocus();
         }
         if (composerControlsCollapsed && isInsideRestingComposerControlScope(activeElement)) {
@@ -4341,6 +4369,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           <div
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"
+            data-one-line={oneLine ? "" : undefined}
+            data-tools-open={toolsOpen || isComposerModelPickerOpen || undefined}
+            data-writing={hasMessageToSend || undefined}
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
@@ -4577,7 +4608,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               ? gt`Choose a project above to start a thread`
                               : showProviderUnavailable
                                 ? gt`Enable a provider in Settings to send a message`
-                                : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                                : (offeredPromptSuggestion ??
+                                  (oneLine
+                                    ? isEditingQueuedMessage
+                                      ? gt`Edit message…`
+                                      : phase === "running"
+                                        ? gt`Write a follow-up…`
+                                        : gt`Write a message…`
+                                    : m(DEFAULT_COMPOSER_PLACEHOLDER)))
                       }
                       placeholderSuffix={
                         offeredPromptSuggestion !== null ? (
@@ -4674,8 +4712,26 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
+                {oneLine && (
+                  <SharedTooltipTrigger
+                    label={gt`Composer controls`}
+                    render={
+                      <button
+                        type="button"
+                        data-airmail-tools=""
+                        aria-expanded={toolsOpen || isComposerModelPickerOpen}
+                        aria-label={gt`Composer controls`}
+                        onClick={() => setToolsTarget(toolsOpen ? null : composerDraftTargetKey)}
+                      />
+                    }
+                  >
+                    <EllipsisIcon className="size-4" />
+                  </SharedTooltipTrigger>
+                )}
                 {composerAttachButton && !dictationTakesFooter ? (
-                  <div className="me-2">{composerAttachButton}</div>
+                  <div data-desk-attach="" className={oneLine ? undefined : "me-2"}>
+                    {composerAttachButton}
+                  </div>
                 ) : null}
                 <div
                   data-chat-composer-actions="right"
@@ -4685,17 +4741,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   }
                   className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
                 >
-                  <div
-                    ref={attachExpandedComposerControls}
-                    data-chat-composer-controls="footer"
-                    data-chat-composer-footer-controls="true"
-                    className={cn(
-                      "relative flex min-w-0 flex-1 items-center justify-end gap-0.5",
-                      dictationTakesFooter && "hidden",
-                    )}
-                  >
-                    {composerControls}
-                  </div>
+                  {!oneLine && controls}
                   {threadVoiceEnabled && activeThread && activeThreadId !== null ? (
                     <ThreadVoiceCallButton
                       key={`voice:${environmentId}:${activeThreadId}`}
@@ -4783,6 +4829,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 </div>
               </div>
             )}
+            {oneLine && controls}
             {showInlineRestingControls ? (
               <div className="h-8">
                 <div

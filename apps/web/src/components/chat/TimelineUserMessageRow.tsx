@@ -962,6 +962,16 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     <div
       className="group @container flex flex-col items-end gap-1"
       data-user-message-attribution={folded ? "agent" : undefined}
+      data-personal-message={
+        !folded &&
+        userMessage.guestName === undefined &&
+        userMessage.attribution !== "t3code" &&
+        !mediaOnly &&
+        !audioOnly &&
+        !fileCardsOnly
+          ? ""
+          : undefined
+      }
     >
       {userMessage.attribution === "t3code" ? (
         <p

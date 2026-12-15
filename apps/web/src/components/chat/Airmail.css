@@ -1,0 +1,493 @@
+html:root,
+html:root [data-thread-light] {
+  --paper: #faf7ef;
+  --ink: #292a41;
+  --quiet: #69677a;
+  --rule: #ddd6c7;
+  --letter: #fffdf8;
+  --seal: #9e3829;
+}
+html:root.dark {
+  --paper: #1d2231;
+  --ink: #ede9e0;
+  --quiet: #b4b7c6;
+  --rule: #3d4458;
+  --letter: #292f42;
+  --seal: #ffbe81;
+}
+html:root {
+  [data-chat-column] {
+    --background: var(--paper);
+    --foreground: var(--ink);
+    --contrast-foreground: var(--ink);
+    --muted-foreground: var(--quiet);
+    --contrast-muted-foreground: var(--quiet);
+    --primary: var(--seal);
+    --primary-foreground: var(--letter);
+    --border: var(--rule);
+    --message-foreground: var(--ink);
+    --contrast-message-foreground: var(--ink);
+    --app-chrome-background: var(--paper);
+    --toolbar-background: var(--paper);
+    background: var(--paper);
+    color: var(--ink);
+  }
+  [data-sidebar="sidebar"] {
+    --background: #262840;
+    --sidebar: #262840;
+    --sidebar-foreground: #fff1d8;
+    --sidebar-muted-foreground: #c2c4d8;
+    --sidebar-control-surface: #373952;
+    --sidebar-row-active: #444663;
+    --sidebar-row-hover: #363950;
+    --sidebar-border: #484a64;
+    --sidebar-stage-fade: var(--sidebar);
+    --app-chrome-background: var(--sidebar);
+    --contrast-sidebar-foreground: var(--sidebar-foreground);
+    --contrast-sidebar-muted-foreground: var(--sidebar-muted-foreground);
+    --contrast-sidebar-row-active: var(--sidebar-row-active);
+    --contrast-sidebar-row-hover: var(--sidebar-row-hover);
+    --foreground: var(--sidebar-foreground);
+    --muted-foreground: var(--sidebar-muted-foreground);
+    --secondary-label: var(--sidebar-muted-foreground);
+    --contrast-foreground: var(--sidebar-foreground);
+    --contrast-muted-foreground: var(--sidebar-muted-foreground);
+    --contrast-secondary-label: var(--sidebar-muted-foreground);
+    background: var(--sidebar);
+    color: var(--sidebar-foreground);
+  }
+  [data-sidebar="sidebar"] .sidebar-drag-boundary-label {
+    animation: none;
+  }
+  [data-sidebar="sidebar"] .sidebar-drag-boundary-label > span:first-child,
+  [data-sidebar-row^="shelf:"] > span:first-child,
+  [data-standing-heading] {
+    font:
+      600 0.68rem/1.5 ui-monospace,
+      monospace;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--sidebar-muted-foreground);
+  }
+  [data-standing-heading] {
+    margin: 0.65rem 0.625rem 0.25rem;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    [data-sidebar="footer"]:not(:hover, :focus-within) [data-desk-utility] {
+      opacity: 0;
+      transform: translateY(0.5rem);
+      pointer-events: none;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    [data-desk-utility] {
+      transition:
+        opacity 130ms ease-out,
+        transform 160ms ease-out;
+    }
+  }
+  [data-standing-portrait] {
+    padding-inline-start: 3.65rem;
+    min-height: 3.625rem;
+    background: linear-gradient(110deg, #c6abff16, transparent);
+    border-radius: 0.625rem;
+  }
+  [data-standing-portrait] [data-standing-name] {
+    color: #ffdbb8;
+    font:
+      600 1.55rem/1.12 SignPainter,
+      "SignPainter-HouseScript",
+      cursive;
+    padding-inline: 0.1em;
+  }
+  [data-standing-portrait]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0.58rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 2.45rem;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px #ffe7bc66;
+    background: #5a5481 var(--portrait) center / 125% no-repeat;
+  }
+  [data-standing-portrait="personal"] {
+    --portrait: url("./home-portrait.svg");
+  }
+  [data-standing-portrait="personal"]::before {
+    background-size: cover;
+  }
+  [data-standing-portrait="flight"] {
+    --portrait: url("./flight-stamp.svg");
+  }
+  [data-standing-portrait="project"],
+  [data-standing-portrait="study"] {
+    --portrait: url("./study-stamp.svg");
+  }
+  [data-chat-header]:has([data-desk-title]) {
+    isolation: isolate;
+    container: desk-header / inline-size;
+    --sky: #403360;
+    --scene: url("./personal.svg");
+  }
+  [data-chat-header]:has([data-desk-title="flight"]) {
+    --sky: #ffe099;
+    --scene: url("./flight.svg");
+  }
+  [data-chat-header]:has([data-desk-title="study"], [data-desk-title="project"]) {
+    --sky: #b3ca9c;
+    --scene: url("./study.svg");
+  }
+  [data-chat-header]:has([data-desk-title])::before,
+  [data-chat-header]:has([data-desk-title])::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 auto;
+    width: min(62%, 52rem);
+    background: linear-gradient(100deg, transparent, var(--sky) 65%, transparent 95%);
+    pointer-events: none;
+  }
+  [data-chat-header]:has([data-desk-title])::after {
+    right: 7.5rem;
+    width: min(38%, 18rem);
+    background: var(--scene) center/100% 100% no-repeat;
+    mask-image: linear-gradient(90deg, transparent, black 36%, black 92%, transparent);
+  }
+  @container desk-header (max-width: 42rem) {
+    [data-chat-header]:has([data-desk-title])::before,
+    [data-chat-header]:has([data-desk-title])::after {
+      display: none;
+    }
+  }
+  [data-desk-title] h2 {
+    font:
+      italic 700 1.17rem/1.25 Georgia,
+      serif;
+    color: var(--ink);
+  }
+  [data-desk-title] [data-slot="workspace-breadcrumb-text"] {
+    text-box: normal;
+    padding: 0 0.12em;
+  }
+  [data-desk-title="personal"] h2 {
+    font:
+      600 min(1.8rem, calc(var(--workspace-topbar-height) * 0.7))/1.2 SignPainter,
+      "SignPainter-HouseScript",
+      cursive;
+    color: light-dark(#684573, #ffdfbd);
+    position: relative;
+    padding-inline: 0.08em 0.55em;
+  }
+  [data-desk-title="personal"] h2::after {
+    content: "";
+    position: absolute;
+    inset: 0.16em 0.04em auto auto;
+    width: 0.39em;
+    height: 0.45em;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 39 45'%3E%3Cpath fill='%23ffdfbd' d='M14 0Q15 16 28 17Q15 18 14 34Q13 18 0 17Q13 16 14 0Z'/%3E%3Cpath fill='%23eab6dd' d='M32 25Q33 34 39 35Q33 36 32 45Q31 36 25 35Q31 34 32 25Z'/%3E%3C/svg%3E")
+      center/contain no-repeat;
+  }
+
+  ::highlight(airmail-sent) {
+    background-color: color-mix(in srgb, var(--seal) 17%, transparent);
+  }
+  [data-sidebar="sidebar"] .sidebar-stage-backdrop {
+    opacity: 0.15;
+  }
+  [data-chat-column] [data-desk-send] {
+    transition-property: transform;
+    background: var(--seal);
+    color: var(--paper);
+    box-shadow: none;
+  }
+  [data-chat-column] [data-desk-send]:disabled:not([aria-busy]) {
+    background: transparent;
+    color: var(--quiet);
+    opacity: 0.55;
+  }
+  [data-chat-column] [data-desk-send] [data-send-art] {
+    display: none;
+  }
+  @container composer-surface (min-width:34rem) {
+    [data-one-line] [data-desk-send]:has([data-follow-up-label]) {
+      width: auto;
+      padding-inline: 0.8rem;
+      gap: 0.35rem;
+    }
+    [data-one-line] [data-follow-up-label] {
+      display: inline;
+      font: 600 0.8rem/1 var(--font-sans);
+    }
+  }
+  [data-chat-column] [data-desk-stop] {
+    color: light-dark(#a33136, #ffa69d);
+    background: color-mix(in srgb, currentColor 13%, transparent);
+    box-shadow: none;
+  }
+  [data-chat-column] [data-desk-stop]:hover {
+    background: color-mix(in srgb, currentColor 24%, transparent);
+  }
+  [data-chat-column] [data-slot="composer-host"],
+  [data-chat-column] [data-slot="composer-shell"]::before {
+    background: transparent;
+    box-shadow: none;
+  }
+  [data-chat-column] [data-slot="composer-host"]::after,
+  [data-chat-column] [data-chat-composer-main-surface]::after {
+    display: none;
+  }
+  [data-chat-column] [data-chat-composer-main-surface] {
+    background: var(--letter);
+    border-radius: 0.9rem;
+    box-shadow:
+      0 4px 16px #13182a0a,
+      inset 0 0 0 1px var(--rule);
+  }
+  [data-chat-column] [data-chat-composer-surface] {
+    background: transparent;
+  }
+  [data-show-margins] .messages-timeline-scroll {
+    container: reading / inline-size;
+  }
+  [data-assistant-citation-source] .chat-markdown {
+    font-family: Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+    font-size: 1.1875rem;
+    line-height: 1.58;
+  }
+  [data-assistant-citation-source] .chat-markdown :is(h1, h2, h3, h4, h5, h6) {
+    font-family: "Avenir Next", Avenir, var(--font-sans);
+    font-size: 1em;
+    font-weight: 650;
+    line-height: 1.22;
+    letter-spacing: -0.024em;
+  }
+  [data-assistant-citation-source] .chat-markdown h1 {
+    font-size: 1.45em;
+  }
+  [data-assistant-citation-source] .chat-markdown h2 {
+    font-size: 1.32em;
+  }
+  [data-assistant-citation-source] .chat-markdown h3 {
+    font-size: 1.12em;
+  }
+  [data-message-role="user"]:has([data-personal-message]) {
+    padding-block-end: 0.25rem;
+  }
+  [data-personal-message] {
+    align-items: stretch;
+  }
+  [data-personal-message] > [data-user-message-bubble] {
+    max-width: 100%;
+    background: none;
+    border-radius: 0;
+    border-inline-start: 2px solid var(--primary);
+    padding-block: 0.55rem;
+    margin-block: 0.5rem;
+    font-size: 1rem;
+  }
+  [data-personal-message] [data-user-message-body] {
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+  [data-personal-message] [data-user-message-footer] {
+    margin-top: 0;
+  }
+  [data-airmail-notes] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding-block: 0.4rem;
+  }
+  [data-airmail-notes] button {
+    text-align: start;
+    padding: 0.3rem 0.65rem;
+    cursor: pointer;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    border-inline-start: 2px solid var(--primary);
+    overflow-wrap: anywhere;
+  }
+  [data-airmail-notes] button:hover {
+    background: var(--muted);
+  }
+  [data-airmail-notes] span:first-child {
+    display: block;
+    font:
+      600 0.72rem/1.6 ui-monospace,
+      monospace;
+    color: var(--primary);
+  }
+  [data-airmail-notes] span:last-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    overflow: hidden;
+  }
+  [data-chat-column]:has([data-editing-comment]) [data-unsent-comment] {
+    visibility: hidden;
+  }
+  [data-slot="popover-popup"]:has([data-citation-comment-editor]) {
+    background: var(--letter);
+  }
+  @container reading ((min-width: 66rem) and style(--chat-content-max-width: 46rem)) or ((min-width: 92rem) and style(--chat-content-max-width: 72rem)) {
+    [data-timeline-root]:has([data-airmail-notes]) {
+      overflow: visible;
+      --rail-width: clamp(
+        8rem,
+        calc((100cqi - min(var(--chat-content-max-width), 100cqi)) / 2 - 1.5rem),
+        11.5rem
+      );
+    }
+    [data-timeline-root] :has(> [data-airmail-notes]) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--rail-width);
+      gap: 1.25rem;
+      margin-inline-end: calc(-1 * var(--rail-width) - 1.25rem);
+    }
+    [data-airmail-notes] {
+      padding: 0;
+    }
+    [data-airmail-notes] button {
+      margin-block-start: var(--note-gap, 0);
+    }
+  }
+  [data-show-margins] [data-work-receipt] {
+    border: none;
+    padding: 0;
+    color: var(--quiet);
+  }
+  [data-show-margins] [data-work-receipt] button {
+    font-size: 0.75rem;
+    padding: 0.15rem 0.25rem;
+  }
+  @container reading ((min-width: 60rem) and style(--chat-content-max-width: 46rem)) or ((min-width: 86rem) and style(--chat-content-max-width: 72rem)) {
+    [data-timeline-root]:has([data-work-receipt]) {
+      overflow: visible;
+    }
+    [data-work-receipt] > div {
+      height: 1rem;
+    }
+    [data-work-receipt] button {
+      position: absolute;
+      inset-inline-end: calc(100% + 0.6rem);
+      top: 0;
+      white-space: nowrap;
+      z-index: 1;
+    }
+    [data-work-receipt] [data-work-label] {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    [data-work-receipt] [data-work-duration] {
+      display: inline;
+    }
+  }
+  [data-airmail-tools] {
+    display: grid;
+    place-items: center;
+    height: 2rem;
+    width: 2rem;
+    border-radius: 50%;
+    color: var(--quiet);
+    cursor: pointer;
+  }
+  [data-airmail-tools]:is(:hover, [aria-expanded="true"]) {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  [data-one-line] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  [data-one-line] [data-chat-composer-body] {
+    min-width: 0;
+    padding: 0.68rem 0.25rem 0.68rem 1.05rem;
+  }
+  [data-one-line] [data-chat-composer-footer] {
+    padding: 0.6rem;
+    color: var(--quiet);
+  }
+  @container composer-surface (max-width: 23rem) {
+    [data-one-line] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    [data-one-line] [data-chat-composer-footer] {
+      justify-content: end;
+      padding-top: 0;
+    }
+  }
+  [data-one-line] [data-desk-attach] {
+    margin-inline-end: 0.35rem;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    [data-one-line]:not(
+        :hover,
+        [data-tools-open],
+        [data-writing],
+        :has([data-chat-composer-footer]:focus-within, [aria-expanded="true"])
+      )
+      :is([data-airmail-tools], [data-desk-attach]) {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+  [data-one-line] [data-chat-composer-footer-controls] {
+    order: -1;
+    padding: 0.4rem 0.7rem;
+    justify-content: flex-start;
+    border-bottom: 1px solid var(--rule);
+  }
+  [data-one-line]:not([data-tools-open]) [data-chat-composer-footer-controls] {
+    display: none;
+  }
+  [data-one-line] [data-chat-composer-actions] {
+    flex: none;
+  }
+  [data-one-line] > :not([data-chat-composer-body], [data-chat-composer-footer]) {
+    grid-column: 1/-1;
+  }
+  [data-one-line] :is(.composer-tiptap, .text-placeholder) {
+    font:
+      1.0625rem/1.45 Palatino,
+      Georgia,
+      serif;
+  }
+  .composer-tiptap {
+    min-height: calc(1lh + 0.5rem);
+    counter-reset: quote;
+  }
+  [data-composer-citation-chip] {
+    --context-chip-citation: var(--seal);
+    counter-increment: quote;
+  }
+  [data-composer-citation-chip] [data-slot="context-chip"]::before {
+    content: counter(quote);
+    font:
+      600 0.8em ui-monospace,
+      monospace;
+    color: var(--primary);
+  }
+  [data-citation-chip-text] {
+    max-width: 16ch;
+  }
+  [data-personal-message] {
+    counter-reset: sent-quote;
+  }
+  [data-airmail-response-card] > a::before {
+    counter-increment: sent-quote;
+    content: counter(sent-quote);
+    float: inline-start;
+    margin-inline-end: 0.5rem;
+    color: var(--primary);
+  }
+  [data-airmail-response-card] > a {
+    border-radius: 0;
+  }
+}

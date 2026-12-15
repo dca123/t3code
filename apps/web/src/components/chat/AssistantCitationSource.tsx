@@ -8,6 +8,7 @@ import {
 } from "~/lib/assistantTextSelection";
 import { m } from "~/i18n/messages";
 import { toastManager } from "../ui/toast";
+import { MarginNotes } from "./AirmailMargins";
 import { observeResize } from "~/lib/observeResize";
 
 const CITATION_PULSE_DURATION_MS = 650;
@@ -389,15 +390,18 @@ export function AssistantCitationSource({
   }, [itemKey, listRef, messageId, request]);
 
   return (
-    <div
-      ref={rootRef}
-      tabIndex={-1}
-      className="outline-none"
-      data-assistant-citation-source={messageId}
-      data-assistant-citation-environment={threadRef?.environmentId}
-      data-assistant-citation-thread={threadRef?.threadId}
-    >
-      {children}
-    </div>
+    <>
+      <div
+        ref={rootRef}
+        tabIndex={-1}
+        className="outline-none"
+        data-assistant-citation-source={messageId}
+        data-assistant-citation-environment={threadRef?.environmentId}
+        data-assistant-citation-thread={threadRef?.threadId}
+      >
+        {children}
+      </div>
+      <MarginNotes messageId={messageId} sourceRef={rootRef} />
+    </>
   );
 }

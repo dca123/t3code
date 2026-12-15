@@ -1,3 +1,4 @@
+import { readingIdentity } from "../chat/readingIdentity";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -366,6 +367,10 @@ function SidebarThreadTooltip({
           ) : null
         }
       >
+        <div className="flex min-w-0 items-center gap-2 text-foreground/75">
+          <ClockIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
+          <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
+        </div>
         {projectDisplayName ? (
           <div className="flex min-w-0 items-center gap-2">
             {project ? (
@@ -424,9 +429,7 @@ function SidebarThreadTooltip({
               iconClassName="size-3 shrink-0 opacity-60"
             />
             <div className="min-w-0 truncate text-foreground/75">
-              {showInstanceBadge && providerEntry
-                ? `${modelLabel} · ${providerEntry.displayName}`
-                : modelLabel}
+              {providerEntry ? `${providerEntry.displayName} · ${modelLabel}` : modelLabel}
             </div>
           </div>
         ) : null}
@@ -675,6 +678,7 @@ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: 
 }
 
 type SidebarThreadRowProps = {
+  standingRole?: import("../standingAgents").StandingRole | undefined;
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -1292,6 +1296,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               ),
       )}
       dir={textDirection(thread.title)}
+      data-standing-name={props.standingRole ? "" : undefined}
     >
       {thread.title}
       {isRegeneratingTitle ? (
@@ -1750,7 +1755,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
   const timeInStatusSlot = slotTime !== undefined;
   // A hidden time leaves the status in the corner, so a status never goes missing.
-  const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");
+  const statusInSlot =
+    props.standingRole !== undefined ||
+    timeInStatusSlot ||
+    props.layout.hidden.some((token) => token.id === "time");
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
@@ -1774,12 +1782,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
   // Summed in px at the 16px default, then set in rem so the card grows with the interface font
   // size like its contents do.
-  const cardHeight = `${sidebarCardHeightRem({
-    middleFolds,
-    bottomFolds,
-    titleLine,
-    reservesWrappedTitle: titleWraps && !titleGrows,
-  })}rem`;
+  const cardHeight = props.standingRole
+    ? "3.625rem"
+    : `${sidebarCardHeightRem({
+        middleFolds,
+        bottomFolds,
+        titleLine,
+        reservesWrappedTitle: titleWraps && !titleGrows,
+      })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
   if (variant !== "card") {
@@ -2137,6 +2147,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
           )}
+          data-standing-portrait={
+            props.standingRole ? readingIdentity(thread.title, props.standingRole) : undefined
+          }
           style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
         >
           <div
@@ -2154,12 +2167,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               )}
             >
               {draftIndicator}
-              {renderLine("top", topTokens.slice(0, leadingTopTokens))}
+              {!props.standingRole && middleFolds && callIndicator}
+              {props.standingRole ? title : renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
-              {pinIndicator}
+              {!props.standingRole && pinIndicator}
               {hostPressureIcon}
-              {renderLine("top", topTokens.slice(leadingTopTokens))}
+              {!props.standingRole && renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
             {sortable?.isDragging ? (
               dragDestination
@@ -2168,7 +2182,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 className={cn(
                   "group/sidebar-status-slot relative ml-auto flex h-5 shrink-0 items-stretch justify-end text-xs",
                   // Room for the time or status only when the slot shows one.
-                  statusInSlot && "min-w-8",
+                  statusInSlot && (statusNode !== null || timeInStatusSlot) && "min-w-8",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
@@ -2189,7 +2203,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 >
                   {statusInSlot && statusNode !== null ? (
                     statusNode
-                  ) : timeInStatusSlot ? (
+                  ) : timeInStatusSlot && !props.standingRole ? (
                     <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
                   ) : null}
                 </span>
@@ -2259,7 +2273,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
-          {middleFolds ? null : (
+          {props.standingRole ? (
+            <div className="mt-1 flex items-center gap-1.5 text-xs text-sidebar-muted-foreground">
+              <span className="truncate">
+                {props.standingRole === "personal" ? gt`Personal home` : gt`Project home`}
+              </span>
+              {callIndicator}
+            </div>
+          ) : middleFolds ? null : (
             <div
               className={cn(
                 "mt-1 flex min-w-0 gap-1.5 overflow-hidden",
@@ -2275,7 +2296,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {callIndicator}
             </div>
           )}
-          {metaLine}
+          {!props.standingRole && metaLine}
         </div>
       </ThreadHoverCardTrigger>
     </li>

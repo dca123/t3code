@@ -10,6 +10,9 @@ import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
+import appCss from "~/index.css?inline";
+import { getThemeSnapshot, setAppearanceMode } from "~/hooks/useTheme";
+import { setThreadLightMode } from "~/threadLightMode";
 import { AppRoot } from "~/AppRoot";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
@@ -388,6 +391,165 @@ it("a stashed prompt ending in a file chip restores with the chip", async () => 
   await vi.waitFor(() => expect(editor.element().textContent).toContain("Check"));
   expect(editor.element().textContent).not.toContain("[package.json](package.json)");
   await expect.element(chip).toBeVisible();
+});
+
+it("keeps an unpinned home above regular threads and reflects a Pi demotion", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  await page.viewport(1440, 940);
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const thread = { ...threadWithHistory("flight", 1), title: "Main" };
+  using _environment = installFakeEnvironment([thread, threadWithHistory("other", 1)]);
+  const hash = "03b6b3e9163de296faebe3502b998148ae0a756cbb82382a18622a4c19e1cbee";
+  const parentPath = "/home/dev/.pi/agent/thread-instructions";
+  let role = "personal";
+  using _browse = answerRpc(WS_METHODS.filesystemBrowse, () =>
+    Effect.succeed({ parentPath, entries: [{ name: hash, fullPath: `${parentPath}/${hash}` }] }),
+  );
+  using _read = answerRpc(
+    WS_METHODS.projectsReadFile,
+    ({ relativePath }: { relativePath: string }) =>
+      Effect.succeed({
+        relativePath,
+        contents: relativePath.endsWith(`${hash}/role`) ? role : "",
+        byteLength: role.length,
+        truncated: false,
+      }),
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot supplies its own router.
+    router: false,
+  });
+  const sidebar = page.getByRole("navigation", { name: "Threads", exact: true });
+  await expect.element(sidebar.getByText("Standing agents")).toBeVisible();
+  const main = sidebar.getByText("Main", { exact: true });
+  await expect.element(main).toBeVisible();
+  expect(main.element().getBoundingClientRect().top).toBeLessThan(
+    sidebar.getByText("Thread other").element().getBoundingClientRect().top,
+  );
+  const title = page.getByRole("button", { name: "Thread actions for Main" });
+  await expect
+    .element(title)
+    .toHaveAttribute("aria-description", "Personal home · Render scenarios");
+  const previousMode = getThemeSnapshot().appearanceMode;
+  const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  using _mode = {
+    [Symbol.dispose]: () => {
+      setThreadLightMode(ref, false);
+      setAppearanceMode(previousMode);
+    },
+  };
+  const background = (selector: string) =>
+    getComputedStyle(document.querySelector(selector)!).backgroundColor;
+  await act(() => {
+    setAppearanceMode("dark");
+  });
+  await vi.waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true));
+  const night = background("[data-chat-column]");
+  const sidebarColor = background('[data-sidebar="sidebar"]');
+  await act(() => {
+    setThreadLightMode(ref, true);
+  });
+  await vi.waitFor(() => expect(background("[data-chat-column]")).not.toBe(night));
+  expect(background('[data-sidebar="sidebar"]')).toBe(sidebarColor);
+  await act(() => {
+    setThreadLightMode(ref, false);
+  });
+  await vi.waitFor(() => expect(background("[data-chat-column]")).toBe(night));
+  role = "";
+  window.dispatchEvent(new Event("focus"));
+  await expect.element(sidebar.getByText("Standing agents")).not.toBeInTheDocument();
+  await expect.element(sidebar.getByText("Main", { exact: true })).toBeVisible();
+  await expect.element(title).not.toHaveAttribute("aria-description");
+  role = "project";
+  window.dispatchEvent(new Event("focus"));
+  await expect.element(sidebar.getByText("Project home")).toBeVisible();
+  await expect
+    .element(title)
+    .toHaveAttribute("aria-description", "Project home · Render scenarios");
+});
+
+it("keeps the draft across threads and aligns a comment with the latest answer", async () => {
+  const thread = { ...threadWithHistory("flight", 12), title: "CompleteFlight" };
+  using _environment = installFakeEnvironment([
+    thread,
+    { ...threadWithHistory("notes", 1), title: "Study" },
+  ]);
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  await page.viewport(1440, 940);
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, {
+    // AppRoot supplies its own router.
+    router: false,
+  });
+  const desk = page.getByRole("navigation", { name: "Threads", exact: true });
+  const editor = page.getByTestId("composer-editor");
+  const tools = page.getByRole("button", { name: "Composer controls" });
+  await editor.hover();
+  const baseline = editor.element().getBoundingClientRect().top;
+  await tools.click();
+  await expect.element(tools).toHaveAttribute("aria-expanded", "true");
+  expect(editor.element().getBoundingClientRect().top).toBeCloseTo(baseline, 0);
+  await editor.click();
+  await expect.element(tools).toHaveAttribute("aria-expanded", "false");
+  await insertText("Compare the two approaches");
+  await desk.getByText("Study").click();
+  await expect.element(page.getByText("Answer 0 for notes.")).toBeVisible();
+  await desk.getByText("CompleteFlight").click();
+  await expect.element(editor).toHaveTextContent("Compare the two approaches");
+  const answer = page.getByText("Answer 11 for flight.");
+  await expect.element(answer).toBeVisible();
+  const left = () => answer.element().getBoundingClientRect().left;
+  const originalLeft = left();
+  await userEvent.tripleClick(answer);
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
+  const comment = page.getByLabelText("Comment on selected text");
+  await expect.element(comment).toBeVisible();
+  await userEvent.fill(comment, "Can we verify this?");
+  const preview = page.getByRole("button", { name: /Comment 1.*Can we verify/ });
+  await expect.element(preview).not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(preview).toBeVisible();
+  expect(left()).toBeCloseTo(originalLeft, 0);
+  expect(preview.element().getBoundingClientRect().left).toBeGreaterThan(
+    answer.element().getBoundingClientRect().right,
+  );
+  await preview.click();
+  await expect.element(comment).toBeVisible();
+  await expect.element(preview).not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await page.viewport(900, 800);
+  await expect.element(preview).toBeVisible();
+  await vi.waitFor(() =>
+    expect(preview.element().getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth),
+  );
 });
 
 it("a rejected send leaves the timeline when a new draft was typed meanwhile", async () => {
@@ -915,7 +1077,6 @@ it("a delegated thread names its source by the environment's current name in bot
   });
 
   await expect.element(page.getByText("Subagent of")).toBeVisible();
-  await expect
-    .element(page.getByText(/^From /), { timeout: 5_000 })
-    .toHaveTextContent("From Render scenarios");
+  await page.getByRole("button", { name: "From Render scenarios" }).click();
+  await expect.element(page.getByText(/Started by an agent on Render scenarios/)).toBeVisible();
 });

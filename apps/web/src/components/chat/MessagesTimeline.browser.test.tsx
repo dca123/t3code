@@ -406,11 +406,19 @@ describe("MessagesTimeline work rows", () => {
   );
 
   it("keeps following a streaming turn after a heading is expanded at the bottom", async () => {
-    const props = { ...baseProps(), isWorking: true };
+    const style = document.createElement("style");
+    style.textContent =
+      (await import("~/index.css?inline")).default + (await import("./Airmail.css?inline")).default;
+    document.head.append(style);
+    using _style = { [Symbol.dispose]: () => style.remove() };
+    const size = [window.innerWidth, window.innerHeight] as const;
+    await using _viewport = { [Symbol.asyncDispose]: () => page.viewport(...size) };
+    await page.viewport(1200, 750);
+    const props = { ...baseProps(), isWorking: true, showMargins: true };
     const runId = RunId.make("live-run");
     const container = document.createElement("div");
     container.style.cssText =
-      "height: min(600px, 100vh); width: 900px; display: flex; flex-direction: column;";
+      "height: min(600px, 100vh); width: 1150px; display: flex; flex-direction: column;";
     const entries = [
       ...Array.from({ length: 12 }, (_, index) =>
         message(`Earlier context ${index}`, {}, `context-${index}`),
@@ -428,7 +436,11 @@ describe("MessagesTimeline work rows", () => {
     const distanceFromEnd = () =>
       viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
     await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
+    expect(heading.element().getBoundingClientRect().right).toBeLessThan(
+      screen.getByText("Done", { exact: true }).element().getBoundingClientRect().left,
+    );
     await heading.click();
+    await expect.element(heading).toHaveAttribute("aria-expanded", "true");
     await screen.rerender(
       <MessagesTimeline
         {...props}
@@ -437,6 +449,12 @@ describe("MessagesTimeline work rows", () => {
           message("Streamed reply\n\n".repeat(40), { role: "assistant", runId }, "streamed"),
         ]}
       />,
+    );
+    const lastParagraph = screen.getByText(/Streamed reply/).last();
+    await vi.waitFor(() =>
+      expect(lastParagraph.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        viewport.getBoundingClientRect().bottom,
+      ),
     );
     await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
   });
@@ -1142,12 +1160,14 @@ describe("MessagesTimeline citations", () => {
 
   it("keeps draft passages highlighted across row remounts and clears them when removed", async () => {
     const thread = { environmentId: ENVIRONMENT_ID, threadId: ThreadId.make("draft-highlights") };
-    const citation = { ...CITATION_REQUEST.citation, ...thread };
+    const citation = { ...CITATION_REQUEST.citation, ...thread, comment: "Which answer?" };
+    const edit = vi.fn(() => true);
     const store = useComposerDraftStore.getState();
     const props = {
       ...baseProps(),
       routeThreadKey: `${thread.environmentId}:${thread.threadId}`,
-      onCiteAssistantText: () => true,
+      showMargins: true,
+      onCiteAssistantText: edit,
     };
     const entries = [message("the cited answer", { role: "assistant" }, "cited")];
     store.setPrompt(thread, serializeAssistantCitation(citation));
@@ -1164,8 +1184,23 @@ describe("MessagesTimeline citations", () => {
     await vi.waitFor(() => expect(highlighted()).toEqual([]));
     await screen.rerender(<MessagesTimeline {...props} timelineEntries={entries} />);
     await vi.waitFor(() => expect(highlighted()).toEqual(["the cited answer"]));
+    await userEvent.click(screen.getByText("Which answer?"));
+    expect(edit).toHaveBeenCalledExactlyOnceWith(citation, expect.anything(), "comment");
     await act(async () => store.setPrompt(thread, ""));
     await vi.waitFor(() => expect(highlighted()).toEqual([]));
+    await expect.element(screen.getByText("Which answer?")).not.toBeInTheDocument();
+    await screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[
+          ...entries,
+          message(serializeAssistantCitation(citation), { role: "user" }, "reply"),
+        ]}
+      />,
+    );
+    await expect
+      .element(screen.getByRole("button", { name: /Reply 1.*Which answer/ }))
+      .toBeVisible();
   });
 
   it("lands a citation present at mount under StrictMode", async () => {
@@ -1261,6 +1296,35 @@ describe("MessagesTimeline citations", () => {
     );
   }
 
+  it("offers the current reply's start when scrolling up deep inside it", async () => {
+    setup();
+    const entries = [
+      message("Earlier question. ".repeat(500)),
+      message("Long answer. ".repeat(2000), { role: "assistant" }, "long"),
+    ];
+    await using screen = await renderTimeline(entries, { showMargins: true });
+    const viewport = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll")!;
+    const reply = () =>
+      screen.container.querySelector<HTMLElement>('[data-timeline-row-id="entry-long"]')!;
+    const distance = () =>
+      viewport.getBoundingClientRect().top - reply().getBoundingClientRect().top;
+    const jump = screen.getByRole("button", { name: "Scroll to start of message", exact: true });
+    await vi.waitFor(() => expect(distance()).toBeGreaterThan(viewport.clientHeight * 2));
+    await expect.element(jump).not.toBeInTheDocument();
+    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    viewport.scrollTop -= viewport.clientHeight;
+    await expect.element(jump).toBeVisible();
+    viewport.scrollTop -= distance() - viewport.clientHeight / 4;
+    await expect.element(jump).not.toBeInTheDocument();
+    viewport.scrollTop += viewport.clientHeight;
+    await vi.waitFor(() => expect(distance()).toBeGreaterThan(viewport.clientHeight));
+    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
+    viewport.scrollTop -= 40;
+    await jump.click();
+    await vi.waitFor(() => expect(Math.abs(distance())).toBeLessThan(48));
+    await expect.element(jump).not.toBeInTheDocument();
+  });
+
   it("shows Scroll to end when opening a remembered scrolled-up thread", async () => {
     setup();
     const routeThreadKey = `environment-local:thread-remount-${Math.random().toString(36).slice(2)}`;
@@ -1289,7 +1353,12 @@ describe("MessagesTimeline citations", () => {
       ).toBeLessThanOrEqual(2);
       expect(screen.button("Next turn")).not.toBeDisabled();
     });
-    await expect.element(screen.getByRole("button", { name: "Scroll to end" })).toBeVisible();
+    const jump = screen.getByRole("button", { name: "Scroll to end" });
+    await expect.element(jump).toBeVisible();
+    viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight * 1.25;
+    await expect.element(jump).not.toBeInTheDocument();
+    viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight * 1.75;
+    await expect.element(jump).toBeVisible();
 
     viewport.scrollTop = viewport.scrollHeight;
     await expect

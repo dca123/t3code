@@ -39,8 +39,19 @@ vi.mock(import("../../state/orchestration"), async (importOriginal) => {
 
 import { render } from "../../../test/render";
 import { makeThreadFixture } from "../../test-fixtures";
-import { backgroundWorkNowItem } from "./ThreadActivityBanners";
 import { ThreadNow } from "./ThreadNow";
+import { backgroundWorkNowItem, extensionStatusBannerItem } from "./ThreadActivityBanners";
+
+it("omits standing roles without dropping other Pi status updates", () => {
+  const role = { key: "thread-instructions", text: "Personal home" };
+  expect(extensionStatusBannerItem([role])).toBeNull();
+  expect(
+    extensionStatusBannerItem([{ ...role, text: "Project home | Thread instructions" }]),
+  ).toEqual(extensionStatusBannerItem([{ ...role, text: "Thread instructions" }]));
+  const other = { key: "sync", text: "Personal home" };
+  expect(extensionStatusBannerItem([other])).not.toBeNull();
+  expect(extensionStatusBannerItem([role, other])).toEqual(extensionStatusBannerItem([other]));
+});
 
 const environmentId = EnvironmentId.make("mac");
 const parentThreadId = ThreadId.make("parent");

@@ -638,6 +638,7 @@ type MessagesTimelineRowContent =
     }
   | {
       kind: "turn-fold";
+      duration?: string;
       deferredWorkItemIds?: ReadonlyArray<string>;
       id: string;
       createdAt: string;
@@ -815,6 +816,7 @@ function deriveTerminalAssistantMessageIds(timelineEntries: ReadonlyArray<Timeli
 }
 
 interface TurnFold {
+  duration?: string;
   runId: RunId;
   anchorEntryId: string;
   createdAt: string;
@@ -1442,6 +1444,7 @@ function deriveTurnFolds(input: {
       createdAt: group.startBoundary ?? firstEntry.createdAt,
       hiddenEntryIds: segmentHiddenIds(firstSegment),
       entryIds: new Set(firstSegment.map((entry) => entry.id)),
+      ...(!isStoppedTurn && duration ? { duration } : {}),
       label,
     });
     for (const [index, { startIndex, steer }] of group.steerSegments.entries()) {
@@ -2158,6 +2161,7 @@ export function deriveMessagesTimelineRows(
             ),
         runId: turnFold.runId,
         label: turnFold.label,
+        ...(turnFold.duration ? { duration: turnFold.duration } : {}),
         expanded,
       });
     }

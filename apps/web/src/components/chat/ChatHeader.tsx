@@ -16,7 +16,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { ChevronDownIcon, NetworkIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -27,7 +28,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
-import { Badge } from "../ui/badge";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
@@ -38,6 +38,8 @@ import { canShareWithGuestAtom } from "./guestShareAvailability";
 import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { useStandingAgents } from "../standingAgents";
+import { readingIdentity } from "./readingIdentity";
 import { ProjectFavicon } from "../ProjectFavicon";
 import {
   WorkspaceBreadcrumb,
@@ -56,6 +58,7 @@ interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
+  environmentLabel?: string | undefined;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
@@ -81,6 +84,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
+  environmentLabel,
   activeThreadLinkOrigin,
   isServerThread,
   activeProject,
@@ -104,6 +108,15 @@ export const ChatHeader = memo(function ChatHeader({
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
   const [collapseParentTitle, setCollapseParentTitle] = useState(false);
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
+  const role = useStandingAgents((state) =>
+    state.get(activeThreadEnvironmentId)?.get(activeThreadId),
+  );
+  const identity = readingIdentity(activeThreadTitle, role);
+  const home =
+    role === "personal" ? gt`Personal home` : role === "project" ? gt`Project home` : null;
+  const titleLabel = home
+    ? [home, environmentLabel].filter(Boolean).join(" · ")
+    : activeThreadTitle;
   const canOperateThread = useEnvironmentScope(
     activeThreadEnvironmentId,
     AuthOrchestrationOperateScope,
@@ -375,6 +388,8 @@ export const ChatHeader = memo(function ChatHeader({
               render={
                 <button
                   ref={titleButtonRef}
+                  data-desk-title={identity}
+                  aria-description={home ? titleLabel : undefined}
                   type="button"
                   aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
                   aria-haspopup="menu"
@@ -383,7 +398,7 @@ export const ChatHeader = memo(function ChatHeader({
                   className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 />
               }
-              label={activeThreadTitle}
+              label={titleLabel}
             >
               <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
                 <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
@@ -409,21 +424,27 @@ export const ChatHeader = memo(function ChatHeader({
             </SharedTooltipTrigger>
           )}
           {renamingTitle === null && activeThreadLinkOrigin ? (
-            <SharedTooltipTrigger
-              render={<Badge variant="info" size="sm" />}
-              label={
-                <>
+            <Popover>
+              <PopoverTrigger
+                aria-label={gt`From ${{ origin: activeThreadLinkOrigin }}`}
+                render={
+                  <button
+                    type="button"
+                    className="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <NetworkIcon aria-hidden className="size-3.5" />
+              </PopoverTrigger>
+              <PopoverPopup className="max-w-64">
+                <div className="p-3 text-sm">
                   <T>
                     Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked
                     environment.
                   </T>
-                </>
-              }
-            >
-              <T>
-                From <Var>{activeThreadLinkOrigin}</Var>
-              </T>
-            </SharedTooltipTrigger>
+                </div>
+              </PopoverPopup>
+            </Popover>
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>

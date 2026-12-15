@@ -194,7 +194,9 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   const [pill, setPill] = useState<{ readonly visit: TimelineFollowVisit; readonly show: boolean }>(
     () => ({ visit, show: !visit.followEnd }),
   );
-  const showScrollToBottom = pill.visit === visit ? pill.show : !visit.followEnd;
+  const [nearEndVisit, setNearEndVisit] = useState<TimelineFollowVisit | null>(null);
+  const showScrollToBottom =
+    nearEndVisit !== visit && (pill.visit === visit ? pill.show : !visit.followEnd);
   // Called on every streamed chunk while following; an unchanged pill must
   // bail out instead of re-rendering ChatView.
   const setShowScrollToBottom = (show: boolean) =>
@@ -471,6 +473,13 @@ export function useTimelineFollow(input: TimelineFollowInput) {
   const onTimelineFooterGrowStable = useStableCallback(onTimelineFooterGrow);
 
   const onIsAtEndChange = (isAtEnd: boolean) => {
+    const state = legendListRef.current?.getState();
+    // The jump button needs a larger threshold than live-follow rearming.
+    setNearEndVisit(
+      state && state.contentLength - state.scroll - state.scrollLength < state.scrollLength / 2
+        ? visit
+        : null,
+    );
     const scroll = visitScroll();
     if (!isAtEnd && readFollow().mode === "following") {
       scroll.showScrollDebouncer.cancel();

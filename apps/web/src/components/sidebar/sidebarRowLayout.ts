@@ -1,4 +1,37 @@
-import type { SidebarRowToken } from "@t3tools/client-runtime/thread-row-layout";
+import {
+  type SidebarRowToken,
+  type SidebarRowLayout,
+  type StoredSidebarRowLayout,
+  resolveSidebarRowLayout as resolveLayout,
+  storedSidebarRowLayout as storeLayout,
+  isDefaultSidebarRowLayout as isDefault,
+} from "@t3tools/client-runtime/thread-row-layout";
+
+const deskLayout = {
+  top: ["title", "spacer", "subagents", "pullRequest", "issues"],
+  middle: [],
+  bottom: [],
+  hidden: [
+    "time",
+    "projectIcon",
+    "projectName",
+    "environment:wide",
+    "branch:wide",
+    "agents",
+    "terminals",
+  ],
+};
+export const resolveSidebarRowLayout = (stored: StoredSidebarRowLayout) =>
+  resolveLayout(
+    stored,
+    [stored.top, stored.middle, stored.bottom, stored.hidden].some((line) => line?.length)
+      ? undefined
+      : deskLayout,
+  );
+export const DEFAULT_SIDEBAR_ROW_LAYOUT = resolveSidebarRowLayout({});
+export const storedSidebarRowLayout = (layout: SidebarRowLayout) => storeLayout(layout, deskLayout);
+export const isDefaultSidebarRowLayout = (layout: SidebarRowLayout) =>
+  isDefault(layout, deskLayout);
 
 export * from "@t3tools/client-runtime/thread-row-layout";
 

@@ -167,6 +167,7 @@ function StopGenerationButton({
             insidePendingAction ? "size-8 sm:size-7" : "size-8 sm:h-8 sm:w-8",
           )}
           onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
+          data-desk-stop=""
           disabled={!canOperateThread || isStopDisabled}
           onClick={() => {
             if (!canOperateThread || isStopDisabled) return;
@@ -436,6 +437,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const isBusyOrHeld = isSendBusy || isSendHeld;
   const sendButton = (
     <button
+      data-desk-send=""
       type={showResume ? "button" : "submit"}
       className={cn(
         "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
@@ -462,10 +464,23 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       aria-busy={isBusyOrHeld || undefined}
     >
       {stageBackdropVariant ? (
-        <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+        <span
+          data-send-art=""
+          className="pointer-events-none absolute inset-0 -z-10"
+          aria-hidden="true"
+        >
           <StageBackdropButtonArt variant={stageBackdropVariant} />
         </span>
       ) : null}
+      {isRunning &&
+        !isBusyOrHeld &&
+        !showResume &&
+        !isEditingQueuedMessage &&
+        !compactsBeforeSend && (
+          <span data-follow-up-label="" className="hidden" aria-hidden>
+            {isQueuing ? gt`Queue` : gt`Steer`}
+          </span>
+        )}
       {isBusyOrHeld ? (
         <Spinner size="sm" aria-hidden="true" />
       ) : showResume ? (
