@@ -32,7 +32,7 @@ export function ScrollToMessageStartButton(props: { readonly onScrollToStart: ()
         variant="glass"
       >
         <ChevronUpIcon className="size-3.5" />
-        <T>Scroll to start of message</T>
+        <T>Start of message</T>
       </Button>
     </div>
   );

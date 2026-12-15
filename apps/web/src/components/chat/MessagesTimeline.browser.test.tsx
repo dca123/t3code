@@ -1308,7 +1308,7 @@ describe("MessagesTimeline citations", () => {
       screen.container.querySelector<HTMLElement>('[data-timeline-row-id="entry-long"]')!;
     const distance = () =>
       viewport.getBoundingClientRect().top - reply().getBoundingClientRect().top;
-    const jump = screen.getByRole("button", { name: "Scroll to start of message", exact: true });
+    const jump = screen.getByRole("button", { name: "Start of message", exact: true });
     await vi.waitFor(() => expect(distance()).toBeGreaterThan(viewport.clientHeight * 2));
     await expect.element(jump).not.toBeInTheDocument();
     viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));

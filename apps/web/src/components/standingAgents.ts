@@ -72,7 +72,7 @@ export function StandingAgentSync({
     pinned = "";
   for (const thread of threads) {
     if (thread.environmentId !== environmentId || thread.archivedAt !== null) continue;
-    count++;
+    count += 1;
     if (thread.pinnedAt) pinned += `:${thread.pinnedAt}`;
     const completed = thread.latestRun?.completedAt;
     if (completed && completed > latest) latest = completed;
@@ -82,7 +82,8 @@ export function StandingAgentSync({
     if (!canReadFiles || !count) return;
     let revision = 0;
     const sync = () => {
-      const request = ++revision;
+      revision += 1;
+      const request = revision;
       void read().then((homes) => {
         if (request !== revision || !homes) return;
         useStandingAgents.setState((current) => {
@@ -99,7 +100,7 @@ export function StandingAgentSync({
     sync();
     window.addEventListener("focus", sync);
     return () => {
-      revision++;
+      revision += 1;
       window.removeEventListener("focus", sync);
     };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A pin or completed turn may signal a role change without adding a thread.
