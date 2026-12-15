@@ -1087,10 +1087,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
           readerScroll.current = measured.scrollOffset;
           const entry = index === undefined ? undefined : rows[index];
           const target =
-            measured.scrollOffset < previous &&
+            !isAtEnd &&
             measured.offsetWithinRow >= state.scrollLength / 2 &&
             entry?.kind === "message" &&
-            entry.message.role === "assistant"
+            entry.message.role === "assistant" &&
+            (measured.scrollOffset < previous || jumpTarget === entry.message.id)
               ? entry.message.id
               : null;
           if (target !== jumpTarget) setJumpTarget(target);

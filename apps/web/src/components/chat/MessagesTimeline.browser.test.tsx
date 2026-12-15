@@ -1302,7 +1302,12 @@ describe("MessagesTimeline citations", () => {
       message("Earlier question. ".repeat(500)),
       message("Long answer. ".repeat(2000), { role: "assistant" }, "long"),
     ];
-    await using screen = await renderTimeline(entries, { showMargins: true });
+    const onIsAtEndChange = vi.fn();
+    await using screen = await renderTimeline(entries, {
+      showMargins: true,
+      liveFollowEnabled: false,
+      onIsAtEndChange,
+    });
     const viewport = screen.container.querySelector<HTMLElement>(".messages-timeline-scroll")!;
     const reply = () =>
       screen.container.querySelector<HTMLElement>('[data-timeline-row-id="entry-long"]')!;
@@ -1313,6 +1318,10 @@ describe("MessagesTimeline citations", () => {
     await expect.element(jump).not.toBeInTheDocument();
     viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
     viewport.scrollTop -= viewport.clientHeight;
+    await expect.element(jump).toBeVisible();
+    onIsAtEndChange.mockClear();
+    viewport.scrollTop += 2;
+    await vi.waitFor(() => expect(onIsAtEndChange).toHaveBeenCalledWith(false));
     await expect.element(jump).toBeVisible();
     viewport.scrollTop -= distance() - viewport.clientHeight / 4;
     await expect.element(jump).not.toBeInTheDocument();

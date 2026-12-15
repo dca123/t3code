@@ -8,18 +8,19 @@ import {
 } from "@t3tools/client-runtime/thread-row-layout";
 
 const deskLayout = {
-  top: ["title", "spacer", "subagents", "pullRequest", "issues"],
+  top: ["title", "spacer", "time"],
   middle: [],
-  bottom: [],
-  hidden: [
-    "time",
+  bottom: [
     "projectIcon",
     "projectName",
+    "spacer",
     "environment:wide",
-    "branch:wide",
-    "agents",
     "terminals",
+    "subagents",
+    "pullRequest",
+    "issues",
   ],
+  hidden: ["agents", "branch:wide"],
 };
 export const resolveSidebarRowLayout = (stored: StoredSidebarRowLayout) =>
   resolveLayout(
