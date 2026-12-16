@@ -158,6 +158,7 @@ import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib
 import { useClientSettings } from "../hooks/useSettings";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { SidebarPeek } from "./sidebar/SidebarPeek";
 import { StandingAgentSync, useStandingAgents } from "./standingAgents";
 import { useNowMinute } from "../hooks/useNowMinute";
 import {
@@ -3643,6 +3644,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       {connectedEnvironmentIds.map((environmentId) => (
         <StandingAgentSync key={environmentId} environmentId={environmentId} threads={threads} />
       ))}
+      <SidebarPeek
+        key={routeThreadKey}
+        standing={standingThreads}
+        recentGroups={[pinnedThreads, activeThreads, workingThreads]}
+        project={(thread) => projectByKey.get(`${thread.environmentId}:${thread.projectId}`)}
+        environment={(thread) => environmentLabelById.get(thread.environmentId)}
+        search={threadSearchInputRef}
+        select={(thread) => void navigateToThread(scopeThreadRef(thread.environmentId, thread.id))}
+        current={(thread) => threadShellKey(thread) === routeThreadKey}
+      />
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}

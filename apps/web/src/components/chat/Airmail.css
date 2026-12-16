@@ -1,3 +1,9 @@
+@keyframes desk-slide {
+  from {
+    translate: -100% 0;
+  }
+}
+
 html:root,
 html:root [data-thread-light] {
   --paper: #faf7ef;
@@ -112,22 +118,85 @@ html:root {
     box-shadow: 0 0 0 1px #ffe7bc66;
     background: #5a5481 var(--portrait) center / 125% no-repeat;
   }
+  [data-desk-peek] {
+    -webkit-app-region: no-drag;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-desk-peek] {
+      animation: desk-slide 115ms ease-out;
+    }
+  }
+  [data-peek-portrait] {
+    background: #5a5481 var(--portrait) center / cover no-repeat;
+  }
+  [data-peek-portrait="personal"],
   [data-standing-portrait="personal"] {
     --portrait: url("./home-portrait.svg");
   }
   [data-standing-portrait="personal"]::before {
     background-size: cover;
   }
+  [data-peek-portrait="flight"],
   [data-standing-portrait="flight"] {
     --portrait: url("./flight-stamp.svg");
   }
+  [data-peek-portrait="project"],
+  [data-peek-portrait="study"],
   [data-standing-portrait="project"],
   [data-standing-portrait="study"] {
     --portrait: url("./study-stamp.svg");
   }
+  [data-chat-header] {
+    container: desk-header / inline-size;
+  }
+  [data-desk-model] {
+    position: absolute;
+    inset-inline: 0;
+    margin-inline: auto;
+    width: fit-content;
+    max-width: 32cqi;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font: 400 0.75rem/1.35 var(--font-sans);
+    color: var(--quiet);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  [data-desk-model] span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @container desk-header (width > 38rem) {
+    [data-desk-model] span + span {
+      flex-shrink: 0;
+      max-width: 55%;
+    }
+  }
+  [data-chat-header]:has([data-desk-model]) nav {
+    max-width: 31cqi;
+  }
+  @container desk-header (max-width: 52rem) {
+    [data-chat-header]:has([data-desk-title]) nav li:not([aria-current]) {
+      display: none;
+    }
+  }
+  @container desk-header (max-width: 38rem) {
+    [data-desk-model] {
+      flex-direction: column;
+      gap: 0;
+      font-size: 0.69rem;
+      max-width: 26cqi;
+    }
+    [data-desk-model] span {
+      max-width: 100%;
+    }
+    [data-desk-model] span[aria-hidden] {
+      display: none;
+    }
+  }
   [data-chat-header]:has([data-desk-title]) {
     isolation: isolate;
-    container: desk-header / inline-size;
     --sky: #403360;
     --scene: url("./personal.svg");
   }

@@ -109,6 +109,7 @@ import {
   deriveReportedModelSelection,
   deriveResumableRunId,
   formatModelSelectionEffort,
+  REASONING_EFFORT_OPTION_IDS,
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
   deriveLatestThreadRun,
@@ -141,7 +142,12 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import {
+  formatModelSlugName,
+  resolveSelectableModel,
+  getProviderOptionStatedValue,
+  DEFAULT_VARIANT_CHOICE_ID,
+} from "@t3tools/shared/model";
 import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -572,6 +578,15 @@ function createPromptHistoryReader(input: {
           : null,
     };
   };
+}
+
+function rawEffortLabel(selection: ModelSelection, reported: ModelSelection | null) {
+  for (const id of ["thinking", ...REASONING_EFFORT_OPTION_IDS]) {
+    const value = getProviderOptionStatedValue(id, selection, reported);
+    if (typeof value === "string" && value && value !== DEFAULT_VARIANT_CHOICE_ID)
+      return value.charAt(0).toUpperCase() + value.slice(1);
+  }
+  return null;
 }
 
 export default function ChatView(props: ChatViewProps) {
@@ -2119,29 +2134,28 @@ export default function ChatView(props: ChatViewProps) {
   // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
   const showProviderSubagentBar = isProviderSubagent;
   const composerMounted = !showProviderSubagentBar;
-  const providerSubagentModels = selectedProviderEntry?.models ?? EMPTY_PROVIDER_MODELS;
-  // Providers can report dated model ids or aliases.
-  const providerSubagentModelSlug = selectedProviderEntry
+  const pendingHandoffSelection =
+    (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
+    activeThread?.modelSelection;
+  const displaySelection = showProviderSubagentBar
+    ? activeThread?.modelSelection
+    : pendingHandoffSelection;
+  const displayModels = selectedProviderEntry?.models ?? EMPTY_PROVIDER_MODELS;
+  const displaySlug = selectedProviderEntry
     ? resolveSelectableModel(
         selectedProviderEntry.driverKind,
-        activeThread?.modelSelection.model,
-        providerSubagentModels,
+        displaySelection?.model,
+        displayModels,
       )
     : null;
-  const providerSubagentCatalogModel = providerSubagentModels.find(
-    (model) => model.slug === providerSubagentModelSlug,
-  );
-  const providerSubagentModelLabel = providerSubagentCatalogModel
-    ? getTriggerDisplayModelName(providerSubagentCatalogModel, selectedProviderEntry?.driverKind)
-    : formatModelSlugName(activeThread?.modelSelection.model ?? "");
-  const providerSubagentEffortLabel =
-    activeThread === undefined
-      ? null
-      : formatModelSelectionEffort(
-          activeThread.modelSelection,
-          providerSubagentModels,
-          reportedModelSelection,
-        );
+  const catalogModel = displayModels.find((model) => model.slug === displaySlug);
+  const modelLabel = catalogModel
+    ? getTriggerDisplayModelName(catalogModel, selectedProviderEntry?.driverKind)
+    : formatModelSlugName(displaySelection?.model ?? "");
+  const effortLabel = displaySelection
+    ? (formatModelSelectionEffort(displaySelection, displayModels, reportedModelSelection) ??
+      rawEffortLabel(displaySelection, reportedModelSelection))
+    : null;
   const showComposerContextStrip =
     !embedded &&
     shouldShowComposerContextStrip({
@@ -2872,9 +2886,6 @@ export default function ChatView(props: ChatViewProps) {
     activeMessageCount > 0 && serverConfig?.environment.capabilities.freshContext === true;
   const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
   const freshSessionPending = freshSessionAvailable && freshSessionArmed;
-  const pendingHandoffSelection =
-    (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
-    activeThread?.modelSelection;
   const pendingHandoffSelectionUsable = providerInstanceEntries.some(
     (entry) =>
       entry.instanceId === pendingHandoffSelection?.instanceId &&
@@ -3949,6 +3960,17 @@ export default function ChatView(props: ChatViewProps) {
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
 
+            {modelLabel && (
+              <span data-desk-model="" dir="auto">
+                <span>{modelLabel}</span>
+                {effortLabel && (
+                  <span>
+                    <span aria-hidden>· </span>
+                    {effortLabel}
+                  </span>
+                )}
+              </span>
+            )}
             <ChatHeader
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
@@ -4213,8 +4235,8 @@ export default function ChatView(props: ChatViewProps) {
                                     providerInstanceEntries,
                                   )
                                 }
-                                modelLabel={providerSubagentModelLabel}
-                                effortLabel={providerSubagentEffortLabel}
+                                modelLabel={modelLabel}
+                                effortLabel={effortLabel}
                                 status={providerSubagentStatus}
                                 onOpenParent={parentThreadLink?.open ?? null}
                                 actions={

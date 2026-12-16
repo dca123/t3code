@@ -1,6 +1,11 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ORCHESTRATION_V2_WS_METHODS, ThreadId, WS_METHODS } from "@t3tools/contracts";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  ProviderInstanceId,
+  ThreadId,
+  WS_METHODS,
+} from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import type * as Context from "effect/Context";
@@ -403,7 +408,14 @@ it("keeps an unpinned home above regular threads and reflects a Pi demotion", as
   style.textContent = appCss;
   document.head.append(style);
   using _style = { [Symbol.dispose]: () => style.remove() };
-  const thread = { ...threadWithHistory("flight", 1), title: "Main" };
+  const thread = {
+    ...threadWithHistory("flight", 1, {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-5.4",
+      options: [{ id: "thinking", value: "medium" }],
+    }),
+    title: "Main",
+  };
   using _environment = installFakeEnvironment([thread, threadWithHistory("other", 1)]);
   const hash = "03b6b3e9163de296faebe3502b998148ae0a756cbb82382a18622a4c19e1cbee";
   const parentPath = "/home/dev/.pi/agent/thread-instructions";
@@ -444,6 +456,37 @@ it("keeps an unpinned home above regular threads and reflects a Pi demotion", as
   await expect
     .element(title)
     .toHaveAttribute("aria-description", "Personal home · Render scenarios");
+  const toggle = document.querySelector<HTMLButtonElement>('[data-sidebar="trigger"]')!;
+  await act(() => toggle.click());
+  await vi.waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
+  const move = (clientX: number, buttons = 0) =>
+    window.dispatchEvent(
+      new PointerEvent("pointermove", { pointerType: "mouse", clientX, clientY: 240, buttons }),
+    );
+  const peek = () => document.querySelector("[data-desk-peek]");
+  await act(() => {
+    move(160, 1);
+    move(1, 1);
+    move(20);
+    move(1);
+  });
+  expect(peek()).toBeNull();
+  await act(() => {
+    move(160);
+    move(1);
+  });
+  await vi.waitFor(() =>
+    expect(peek()?.querySelector("[data-peek-portrait]")?.getAttribute("aria-label")).toBe("Main"),
+  );
+  expect(peek()?.textContent).toContain("Thread other");
+  await userEvent.keyboard("{Escape}");
+  await vi.waitFor(() => expect(peek()).toBeNull());
+  await act(() => {
+    move(160);
+    move(1);
+  });
+  await userEvent.click(page.getByRole("button", { name: "Search threads", exact: true }));
+  await expect.element(sidebar.getByRole("combobox", { name: "Search threads" })).toHaveFocus();
   const previousMode = getThemeSnapshot().appearanceMode;
   const ref = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   using _mode = {
@@ -458,6 +501,8 @@ it("keeps an unpinned home above regular threads and reflects a Pi demotion", as
     setAppearanceMode("dark");
   });
   await vi.waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(true));
+  const readout = document.querySelector("[data-desk-model]");
+  expect(readout?.textContent).toBe("GPT-5.4· Medium");
   const night = background("[data-chat-column]");
   const sidebarColor = background('[data-sidebar="sidebar"]');
   await act(() => {
