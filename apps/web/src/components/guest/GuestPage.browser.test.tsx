@@ -126,7 +126,7 @@ const view: GuestShareView = {
   guestName: "Sam",
   expiresAt: "2026-10-24T10:00:00.000Z",
   messages: [],
-  model: { driver: ProviderDriverKind.make("codex"), name: "GPT-5.4", shortName: "5.4" },
+  model: { driver: ProviderDriverKind.make("claudeAgent"), name: "Claude Opus 5.5" },
 };
 
 /** The stream's opening, as the server sends it: the share, then the owner's snapshot. */
@@ -239,7 +239,7 @@ describe("GuestPage", () => {
     expect(screen.container.querySelector('[aria-label="Fork from this response"]')).toBeNull();
     expect(socket).not.toHaveBeenCalled();
     // The composer names the thread's model, as the owner's does, with nothing to pick.
-    await expect.element(screen.getByLabelText("Model: GPT-5.4")).toBeVisible();
+    await expect.element(screen.getByLabelText("Model: Opus 5.5")).toBeVisible();
   });
 
   it("sends attached files with the message, as form data", async () => {

@@ -21,9 +21,9 @@ export function searchCatalogModels(
     (option) => ({
       driverKind: option.providerDriver,
       providerDisplayName: option.providerLabel,
-      name: option.label,
+      name: option.fullName,
       slug: option.selection.model,
-      shortName: option.shortName ?? "",
+      shortName: option.label,
       subProvider: option.subtitle,
       isFavorite: favoriteKeys.has(option.key),
     }),

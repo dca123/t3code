@@ -262,7 +262,8 @@ export function buildComposerModelItems(
     ),
     query,
     (option) => ({
-      name: option.label,
+      name: option.fullName,
+      shortName: option.label,
       slug: option.slug,
       ...(option.subtitle ? { subProvider: option.subtitle } : {}),
       driverKind: option.providerDriver,

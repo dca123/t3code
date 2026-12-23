@@ -8,6 +8,7 @@ import {
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 
+import { resolveModelMaker } from "@t3tools/client-runtime/model-maker-icon";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import {
   AnthropicIcon,
@@ -21,6 +22,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import { providerClients } from "../settings/providerDriverMeta";
+import { ModelMakerIcon } from "./ModelMakerIcon";
 import { ProviderPackageIcon } from "./ProviderPackageIcon";
 import {
   AcpRegistryAgentIcon,
@@ -90,6 +92,8 @@ function resolveProviderInstanceAcpRegistryIconUrl(input: {
 
 export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   driverKind: ProviderDriverKind;
+  /** Names the model, so a provider that routes to several companies shows whose it is. */
+  model?: string | undefined;
   displayName: string;
   accentColor?: string | undefined;
   acpRegistryAgentId?: string | undefined;
@@ -111,6 +115,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
 }) {
   const Icon = PROVIDER_ICON_BY_PROVIDER[props.driverKind] ?? null;
   const packageIcon = providerClients.get(props.driverKind)?.icon;
+  const maker = resolveModelMaker(props.driverKind, props.model);
   const indicatorBackground = props.indicatorBackground ?? "var(--card)";
   const accentColor = normalizeProviderAccentColor(props.accentColor);
   const accentStyle = accentColor
@@ -211,6 +216,12 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
             <OpenAI className="size-2" />
           </span>
         </span>
+      ) : maker ? (
+        <ModelMakerIcon
+          maker={maker}
+          className={cn("size-5 shrink-0", iconClassName)}
+          aria-hidden
+        />
       ) : packageIcon ? (
         <ProviderPackageIcon
           icon={packageIcon}

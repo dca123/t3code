@@ -384,24 +384,70 @@ export function codexModelFamily(slug: string): string {
   return slug.startsWith("openai.gpt-") ? slug.slice("openai.".length) : slug;
 }
 
-export function formatModelSlugName(slug: string): string {
-  const separator = slug.lastIndexOf("/") + 1;
-  const prefix = slug.slice(0, separator);
-  const name = slug.slice(separator);
-  if (/^gpt-\d/i.test(name)) {
-    return (
-      prefix + name.replace(/^gpt/i, "GPT").replace(/-([a-z])/g, (_, c) => "-" + c.toUpperCase())
-    );
+// OpenAI's open-weight line is only known by its full name, so GPT-OSS keeps its family.
+const MODEL_FAMILY = /^(?:Claude|GPT(?![\s-]*OSS)|Gemini|Grok|Muse)[\s-]+/;
+const MODEL_VERSION = /^v?\d+(?:\.\d+)*[a-z]?$/i;
+const MODEL_VENDOR_PREFIX = /^[A-Z][\w.&\- ]{0,24}: (?=\S)/;
+
+// Words that describe a variant rather than name a model: "GPT-5.4 Mini" as "Mini 5.4" would not
+// say whose model it is.
+const MODEL_VARIANT_WORDS = new Set(
+  (
+    "pro flash mini max lite nano ultra plus fast turbo preview latest thinking reasoning build " +
+    "code image vision audio live custom tools exp experimental chat tts stt non transcribe"
+  ).split(" "),
+);
+
+const isModelNameWord = (word: string) =>
+  !MODEL_VERSION.test(word) && !MODEL_VARIANT_WORDS.has(word.toLowerCase());
+
+/** Puts a model's own name before its version: "GPT-6.3 Astra" is "Astra 6.3". */
+function formatModelName(name: string): string {
+  const unprefixed = name.replace(MODEL_VENDOR_PREFIX, "");
+  const family = MODEL_FAMILY.exec(unprefixed)?.[0];
+  if (family === undefined) {
+    return unprefixed.split(/[\s-]+/).some(isModelNameWord) ? unprefixed : name;
   }
-  if (!/^(claude-(opus|sonnet|haiku|fable)|gemini|grok|composer)-\d/i.test(name)) return slug;
+  const [, words = "", qualifier = ""] =
+    /^(.*?)(\s*[([].*)?$/.exec(unprefixed.slice(family.length)) ?? [];
+  const parts = words.split(/[\s-]+/).filter((word) => word.length > 0);
+  const versionIndex = parts.findIndex((word) => MODEL_VERSION.test(word));
+  const version = parts.slice(versionIndex, versionIndex + 1);
+  const rest = parts.filter((_, index) => index !== versionIndex);
+  const variantIndex = rest.findIndex((word) => !isModelNameWord(word));
+  const nameLength = variantIndex === -1 ? rest.length : variantIndex;
+  if (nameLength === 0) return unprefixed;
   return (
-    prefix +
-    name
-      .replace(/^(claude-[a-z]+-\d+)-(\d{1,2})(?=-|\[|$)/i, "$1.$2")
-      .split("-")
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(" ")
+    [...rest.slice(0, nameLength), ...version, ...rest.slice(nameLength)].join(" ") + qualifier
   );
+}
+
+/** Names a model known only by its slug, as `modelDisplayName` names one from a catalog. */
+export function formatModelSlugName(slug: string): string {
+  const name = slug.slice(slug.lastIndexOf("/") + 1);
+  if (!/^(gpt|claude-(opus|sonnet|haiku|fable)|gemini|grok|composer)-\d/i.test(name)) return slug;
+  const words = name
+    .replace(/^(claude-[a-z]+-\d+)-(\d{1,2})(?=-|\[|$)/i, "$1.$2")
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+  return formatModelName(words.replace(/^gpt /i, "GPT-"));
+}
+
+/** The name every client shows for a model. `name` stays as the provider reports it, for search. */
+export function modelDisplayName(model: {
+  readonly name: string;
+  readonly slug?: string | undefined;
+  readonly shortName?: string | undefined;
+  readonly subProvider?: string | undefined;
+}): string {
+  if (model.shortName) return model.shortName;
+  if (model.name === model.slug) return formatModelSlugName(model.slug);
+  const qualifier = model.subProvider?.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const unqualified = qualifier
+    ? model.name.replace(new RegExp(`^${qualifier}(?:\\s*[.:/-]\\s*|\\s+)`, "iu"), "").trim()
+    : "";
+  return formatModelName(unqualified || model.name);
 }
 
 export function normalizeModelSlug(

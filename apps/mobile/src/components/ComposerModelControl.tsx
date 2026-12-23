@@ -51,7 +51,6 @@ export function ComposerModelControl(props: {
         showBadge: badge.showBadge,
       })
     : null;
-  const shortLabel = props.modelOption?.shortName ?? label;
   return (
     <ComposerInlineControl
       accessibilityLabel={[
@@ -70,6 +69,7 @@ export function ComposerModelControl(props: {
           <ProviderInstanceIcon
             iconUrl={props.modelOption?.providerIconUrl}
             provider={props.modelOption?.providerDriver}
+            model={props.modelOption?.slug}
             displayName={badge.displayName}
             accentColor={badge.accentColor}
             badgeText={badge.initials}
@@ -81,11 +81,12 @@ export function ComposerModelControl(props: {
           <ProviderIcon
             iconUrl={props.modelOption?.providerIconUrl}
             provider={props.modelOption?.providerDriver}
+            model={props.modelOption?.slug}
             size={size}
           />
         )
       }
-      label={providerNameLabel ?? shortLabel}
+      label={providerNameLabel ?? label}
       labelEllipsizeMode={providerNameLabel ? "middle" : undefined}
       iconOnly={props.iconOnly}
       suffixWidth={providerNameLabel ? 96 : undefined}
@@ -99,7 +100,7 @@ export function ComposerModelControl(props: {
             }
             numberOfLines={1}
           >
-            {shortLabel}
+            {label}
             {summary ? ` · ${summary}` : ""}
           </Text>
         ) : summary ? (

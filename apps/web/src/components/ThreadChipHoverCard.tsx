@@ -1,3 +1,4 @@
+import { modelDisplayName } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -9,7 +10,6 @@ import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePull
 import { useQuietThreadShell, type useProject } from "~/state/entities";
 import { EMPTY_SERVER_PROVIDERS, providersIgnoringCheckedAtAtom } from "~/state/server";
 import { textDirection } from "~/textDirection";
-import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadHoverCard } from "./ThreadHoverCard";
@@ -47,9 +47,7 @@ export function ThreadChipHoverCard(props: {
   const model = shell
     ? provider?.models.find((entry) => entry.slug === shell.modelSelection.model)
     : undefined;
-  const modelLabel = model
-    ? getTriggerDisplayModelName(model, provider?.driver)
-    : shell?.modelSelection.model.trim();
+  const modelLabel = model ? modelDisplayName(model) : shell?.modelSelection.model.trim();
   return (
     <ThreadHoverCard
       title={props.title}

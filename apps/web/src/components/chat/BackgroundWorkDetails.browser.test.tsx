@@ -144,7 +144,7 @@ it("shows the delegated subagent's model and effort in Background work", async (
     .element(
       page
         .getByRole("region", { name: "Background work" })
-        .getByText("Claude Opus 5.5 · high", { exact: true }),
+        .getByText("Opus 5.5 · high", { exact: true }),
     )
     .toBeVisible();
 });

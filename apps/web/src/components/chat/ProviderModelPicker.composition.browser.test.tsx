@@ -204,13 +204,13 @@ it("uses the environment's composer order for equivalent Opus routes without ove
     .mockImplementation((id) => settingsAtoms.get(id) ?? settingsValueAtom(id));
   await using screen = await render(picker(work));
   await page.getByRole("button", { name: codexModel.name }).click();
-  await expect.element(page.getByRole("option", { name: piModel.name, exact: true })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Opus 5.5", exact: true })).toBeVisible();
   await expect
     .element(page.getByRole("option", { name: otherPiModel.name }))
     .not.toBeInTheDocument();
   await expect.element(page.getByRole("option", { name: codexModel.name })).not.toBeInTheDocument();
   await expect
-    .element(page.getByRole("option", { name: exactOpusModel.name, exact: true }))
+    .element(page.getByRole("option", { name: "Opus 5", exact: true }))
     .not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("button", { name: codexModel.name })).toBeVisible();
@@ -219,8 +219,8 @@ it("uses the environment's composer order for equivalent Opus routes without ove
   await page.getByRole("button", { name: codexModel.name }).click();
   const search = page.getByPlaceholder("Search models...");
   const firstOption = page.getByRole("option").first();
-  const piRoute = "Claude Opus 5.5, Pi";
-  const antigravityRoute = "Claude Opus 5.5, Antigravity";
+  const piRoute = "Opus 5.5, Pi";
+  const antigravityRoute = "Opus 5.5, Antigravity";
   await search.fill("opus");
   await expect
     .element(page.getByRole("option", { name: antigravityRoute, exact: true }))
@@ -234,11 +234,9 @@ it("uses the environment's composer order for equivalent Opus routes without ove
 
   await search.fill("");
   await expect.element(firstOption).toHaveAccessibleName(piRoute);
-  await expect
-    .element(page.getByRole("option", { name: exactOpusModel.name, exact: true }))
-    .toBeVisible();
+  await expect.element(page.getByRole("option", { name: "Opus 5", exact: true })).toBeVisible();
   await search.fill(exactOpusModel.name);
-  await expect.element(firstOption).toHaveAccessibleName(exactOpusModel.name);
+  await expect.element(firstOption).toHaveAccessibleName("Opus 5");
   await expect.element(page.getByRole("option", { name: piRoute, exact: true })).toBeVisible();
 
   await screen.rerender(picker(antigravityFirst));

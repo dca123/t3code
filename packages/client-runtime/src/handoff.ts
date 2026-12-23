@@ -11,10 +11,10 @@ import {
   DEFAULT_VARIANT_CHOICE_ID,
   getModelSelectionStringOptionValue,
   getProviderOptionCurrentValue,
+  modelDisplayName,
 } from "@t3tools/shared/model";
 
 import { isReasoningSelect } from "./modelTraits.ts";
-import { resolveModelShortName } from "./providerClients.ts";
 import type { ThreadStructure } from "./state/models.ts";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 
@@ -143,17 +143,13 @@ export function resolveModelSwitchChange(
 export function resolveModelSwitchLabel(
   modelSwitch: OrchestrationV2ModelSwitch,
   providers: ReadonlyArray<ServerProvider>,
-  displayModelName: (model: ServerProviderModel, provider: ServerProvider | undefined) => string = (
-    model,
-    provider,
-  ) => resolveModelShortName(model, provider?.driver) ?? model.name,
 ): string | null {
   const change = resolveModelSwitchChange(modelSwitch, providers);
   if (change === null) return null;
   const nameOf = (selection: ModelSelection) => {
     const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
     const model = provider?.models.find((candidate) => candidate.slug === selection.model);
-    return model ? displayModelName(model, provider) : selection.model;
+    return model ? modelDisplayName(model) : selection.model;
   };
   const describe = (selection: ModelSelection, effort: string | undefined) =>
     [change.modelChanged ? nameOf(selection) : null, effort].filter(Boolean).join(" ");

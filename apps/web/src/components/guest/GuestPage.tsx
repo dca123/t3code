@@ -1,3 +1,4 @@
+import { modelDisplayName } from "@t3tools/shared/model";
 import { APP_DISPLAY_NAME } from "~/branding";
 import { useBroadcastModeEnabled } from "~/hooks/useBroadcastMode";
 import {
@@ -51,7 +52,6 @@ import type { MessagesTimelineHistoryControls } from "../chat/MessagesTimeline";
 import { ReadOnlyThreadTimeline } from "../chat/ReadOnlyThreadTimeline";
 import { OwnerMessageAuthorContext } from "../chat/TimelineRowParts";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
 import { Button } from "../ui/button";
@@ -575,13 +575,12 @@ function UnplacedGuestMessage({
 
 /** The thread's model, labeled as the owner's composer labels it, with no way to change it. */
 function GuestModelLabel({ model }: { readonly model: GuestThreadModel }) {
-  const label = getTriggerDisplayModelName({ slug: model.name, ...model }, model.driver);
-  const fullLabel = getDisplayModelName({ slug: model.name, ...model });
+  const label = modelDisplayName(model);
   const gt = useGT();
   return (
     <ComposerControl
       render={<span />}
-      aria-label={gt`Model: ${{ model: fullLabel }}`}
+      aria-label={gt`Model: ${{ model: label }}`}
       className="pointer-events-none min-w-0 shrink"
     >
       {model.driver === null ? null : (

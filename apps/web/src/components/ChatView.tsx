@@ -169,6 +169,7 @@ import {
   resolveSelectableModel,
   getProviderOptionStatedValue,
   DEFAULT_VARIANT_CHOICE_ID,
+  modelDisplayName,
 } from "@t3tools/shared/model";
 import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -388,7 +389,6 @@ import type {
 import { ThreadTimeline } from "./chat/ThreadTimeline";
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
-import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import "./chat/Airmail.css";
 import { ChatHeader } from "./chat/ChatHeader";
@@ -2192,7 +2192,7 @@ export default function ChatView(props: ChatViewProps) {
     : null;
   const catalogModel = displayModels.find((model) => model.slug === displaySlug);
   const modelLabel = catalogModel
-    ? getTriggerDisplayModelName(catalogModel, selectedProviderEntry?.driverKind)
+    ? modelDisplayName(catalogModel)
     : formatModelSlugName(displaySelection?.model ?? "");
   const effortLabel = displaySelection
     ? (formatModelSelectionEffort(displaySelection, displayModels, reportedModelSelection) ??
@@ -3236,15 +3236,23 @@ export default function ChatView(props: ChatViewProps) {
         ? [
             modelFallbackBannerItem(
               {
-                fallbackModelName:
+                fallbackModelName: modelDisplayName(
                   providerStatuses
                     .find((provider) => provider.instanceId === fallbackSelection.instanceId)
-                    ?.models.find((model) => model.slug === fallbackSelection.model)?.name ??
-                  fallbackSelection.model,
+                    ?.models.find((model) => model.slug === fallbackSelection.model) ?? {
+                    slug: fallbackSelection.model,
+                    name: fallbackSelection.model,
+                  },
+                ),
                 defaultProviderName: fallback.provider.displayName ?? fallback.provider.driver,
-                defaultModelName:
-                  fallback.provider.models.find((model) => model.slug === defaultSelection.model)
-                    ?.name ?? defaultSelection.model,
+                defaultModelName: modelDisplayName(
+                  fallback.provider.models.find(
+                    (model) => model.slug === defaultSelection.model,
+                  ) ?? {
+                    slug: defaultSelection.model,
+                    name: defaultSelection.model,
+                  },
+                ),
                 resetsAt: fallback.resetsAt,
                 timestampFormat,
                 onUseDefault: () =>

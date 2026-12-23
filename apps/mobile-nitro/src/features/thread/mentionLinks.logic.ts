@@ -1,3 +1,4 @@
+import { modelDisplayName } from "@t3tools/shared/model";
 import {
   collectComposerModelMentions,
   formatComposerModelMention,
@@ -86,14 +87,9 @@ export function mentionModels(
       .filter((model) => sources.has(formatComposerModelMention(provider.instanceId, model.slug)))
       .map((model) => {
         const qualifier = model.subProvider?.trim();
-        const label = qualifier
-          ? model.name
-              .replace(new RegExp(`^${escapeRegExp(qualifier)}(?:\\s*[.:/-]\\s*|\\s+)`, "iu"), "")
-              .trim() || model.name
-          : model.name;
         return {
           source: formatComposerModelMention(provider.instanceId, model.slug),
-          label,
+          label: modelDisplayName(model),
           providerLabel: qualifier || provider.displayName || provider.instanceId,
           driver: provider.driver,
         };

@@ -25,6 +25,7 @@ function modelOption(
     key: `codex:${model}`,
     slug: model,
     label: model,
+    fullName: model,
     subtitle: "",
     providerKey: "codex",
     providerLabel: "Codex",

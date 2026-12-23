@@ -5,10 +5,13 @@ import type {
   OrchestrationProjectShell,
   ServerProvider,
 } from "@t3tools/contracts";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import {
+  formatModelSlugName,
+  modelDisplayName,
+  resolveSelectableModel,
+} from "@t3tools/shared/model";
 import { fileDisplayName } from "@t3tools/shared/path";
 import { graphemeCutIndex, trimCutPrefix } from "@t3tools/shared/String";
-import { resolveModelShortName } from "../providerClients.ts";
 import { isTerminalSubagentStatus } from "./subagentRuntime.ts";
 import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -112,23 +115,11 @@ export function resolveSubagentMetadata(
       ))
     : model;
   const catalogModel = input.provider?.models.find((candidate) => candidate.slug === slug);
-  const reportedLabel = catalogModel
-    ? (resolveModelShortName(catalogModel, input.provider?.driver) ?? catalogModel.name)
+  const modelLabel = catalogModel
+    ? modelDisplayName(catalogModel)
     : model
       ? formatModelSlugName(model)
       : resolve(msg("Not reported"));
-  const qualifier = catalogModel?.subProvider?.trim();
-  const modelLabel = qualifier
-    ? reportedLabel
-        .replace(
-          new RegExp(
-            `^${qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s*[.:/-]\\s*|\\s+)`,
-            "iu",
-          ),
-          "",
-        )
-        .trim() || reportedLabel
-    : reportedLabel;
   const parentWorkspace = input.parentThread?.worktreePath ?? input.parentProject?.workspaceRoot;
   const childWorkspace = input.childThread?.worktreePath ?? input.childProject?.workspaceRoot;
   const workspace = [

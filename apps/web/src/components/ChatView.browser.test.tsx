@@ -559,14 +559,14 @@ it("keeps the draft across threads and aligns a comment with the latest answer",
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   const desk = page.getByRole("navigation", { name: "Threads", exact: true });
   const editor = page.getByTestId("composer-editor");
-  const tools = page.getByRole("button", { name: "Composer controls" });
-  await editor.hover();
+  const tools = page.getByRole("button", { name: "GPT-5.4", exact: true });
   const baseline = editor.element().getBoundingClientRect().top;
   await tools.click();
   await expect.element(tools).toHaveAttribute("aria-expanded", "true");
   expect(editor.element().getBoundingClientRect().top).toBeCloseTo(baseline, 0);
-  await editor.click();
+  await userEvent.keyboard("{Escape}");
   await expect.element(tools).toHaveAttribute("aria-expanded", "false");
+  await editor.click();
   await insertText("Compare the two approaches");
   await desk.getByText("Study").click();
   await expect.element(page.getByText("Answer 0 for notes.")).toBeVisible();
@@ -1586,13 +1586,16 @@ it("/fork in an embedded side chat forks from its last completed response", asyn
   expect(readComposerDraftPrompt(sideChatRef)).toBe("");
 });
 
-/** The controls button shows only while the composer is hovered. */
-async function openComposerControls() {
-  await page.getByTestId("composer-editor").hover();
-  await page.getByRole("button", { name: "Composer controls" }).click();
+/** The composer's model icon sits in the page gutter, which only the app's stylesheet makes. */
+function loadAppStyles() {
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  return { [Symbol.dispose]: () => style.remove() };
 }
 
 it("a model picked for an existing thread reaches the server before any message is sent", async () => {
+  using _style = loadAppStyles();
   const stored = {
     instanceId: ProviderInstanceId.make("codex"),
     model: "gpt-5.4",
@@ -1610,7 +1613,6 @@ it("a model picked for an existing thread reaches the server before any message 
   const modelSets = () =>
     dispatchedCommands().filter((command) => command.type === "thread.model-selection.set");
 
-  await openComposerControls();
   await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
   await page.getByRole("option", { name: /GPT-5\.5/ }).click();
   await vi.waitFor(() =>
@@ -1626,7 +1628,6 @@ it("a model picked for an existing thread reaches the server before any message 
   await userEvent.keyboard("{Escape}");
   await app.router.navigate({ href: `/${ENVIRONMENT_ID}/${aliasThread.id}` });
   await expect.element(page.getByText("Answer 0 for thread-model-alias.")).toBeVisible();
-  await openComposerControls();
   await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
   await page.getByRole("option", { name: /GPT-5\.4/ }).click();
   await vi.waitFor(() =>
@@ -1671,6 +1672,7 @@ function coldClaudeThread(threadId = "thread-claude") {
 }
 
 it("sends a Codex follow-up on a cold Claude thread without compacting first", async () => {
+  using _style = loadAppStyles();
   const thread = coldClaudeThread();
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
@@ -1681,8 +1683,7 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
   const compactAndSend = page.getByRole("button", { name: "Compact and send" });
   await expect.element(compactAndSend).toBeVisible();
 
-  await openComposerControls();
-  await page.getByRole("button", { name: "Claude Opus 4.6", exact: true }).click();
+  await page.getByRole("button", { name: "Opus 4.6", exact: true }).click();
   // The picker lists only the active provider's models until you search.
   await userEvent.type(page.getByPlaceholder("Search models..."), "GPT-5.4");
   await page.getByRole("option", { name: "GPT-5.4", exact: false }).click();
@@ -1729,7 +1730,6 @@ it("the empty thread the server made on Codex uses the agent that is set up", as
     setup: { canAuthenticate: true, canInstall: true },
   });
 
-  await openComposerControls();
   await expect.element(page.getByRole("button", { name: /Opus 4\.6/ })).toBeVisible();
   await expect
     .element(page.getByRole("button", { name: "GPT-5.4", exact: true }))
@@ -1762,7 +1762,6 @@ it("keeps Codex while it is still being checked", async () => {
     auth: { status: "unknown" },
   });
 
-  await openComposerControls();
   await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
 });
 

@@ -1,3 +1,4 @@
+import { modelDisplayName } from "@t3tools/shared/model";
 import type { ComposerContextRecord, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   composerChipSizeSuffix,
@@ -143,20 +144,9 @@ export function buildEnrichedModelReferences(
       )
       .map((model) => {
         const qualifier = model.subProvider?.trim();
-        const label = qualifier
-          ? model.name
-              .replace(
-                new RegExp(
-                  `^${qualifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s*[.:/-]\\s*|\\s+)`,
-                  "iu",
-                ),
-                "",
-              )
-              .trim() || model.name
-          : model.name;
         return {
           source: formatComposerModelMention(provider.instanceId, model.slug),
-          label,
+          label: modelDisplayName(model),
           providerLabel: qualifier || provider.displayName || provider.instanceId,
           driver: provider.driver,
           iconUrl: provider.iconUrl,

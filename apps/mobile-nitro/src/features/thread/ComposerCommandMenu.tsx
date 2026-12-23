@@ -457,7 +457,8 @@ function modelItems(
     options.filter((option) => ready.has(option.selection.instanceId) && !option.isLegacy),
     query,
     (option) => ({
-      name: option.label,
+      name: option.fullName,
+      shortName: option.label,
       slug: option.selection.model,
       driverKind: option.driver,
       providerDisplayName: option.providerLabel,

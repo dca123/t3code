@@ -1,3 +1,4 @@
+import { modelDisplayName } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
@@ -9,7 +10,6 @@ import { serverEnvironment } from "~/state/server";
 import { contextChipAccentWithHueOf } from "~/themePalette";
 import { ContextChipPopover } from "../contextChipParts";
 import { ProviderInstanceIcon, providerLogoColor } from "./ProviderInstanceIcon";
-import { getDisplayModelName } from "./providerIconUtils";
 
 interface ModelMentionPresentation {
   readonly label: string;
@@ -46,7 +46,7 @@ const modelMentionPresentationAtom = Atom.family((key: string) =>
     );
     if (!entry) return null;
     const next: ModelMentionPresentation = {
-      label: getDisplayModelName(option),
+      label: modelDisplayName(option),
       providerLabel: option.subProvider ?? entry.displayName,
       driverKind: entry.driverKind,
       providerDisplayName: entry.displayName,

@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { Defs, LinearGradient, Path, Stop, Svg } from "react-native-svg";
+import { ClipPath, Defs, G, LinearGradient, Path, Stop, Svg } from "react-native-svg";
 import { View } from "react-native";
 import {
   normalizeProviderAccentColor,
@@ -7,6 +7,11 @@ import {
   providerInstanceInitials,
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
+import {
+  modelMakerIconLayout,
+  resolveModelMaker,
+  type ModelMaker,
+} from "@t3tools/client-runtime/model-maker-icon";
 import { useId, useState } from "react";
 
 export { providerInstanceNameLabel } from "@t3tools/client-runtime/state/thread-provider-instance";
@@ -22,6 +27,8 @@ import {
 
 type ProviderIconProps = {
   readonly provider: string | null | undefined;
+  /** Names the model, so a provider that routes to several companies shows whose it is. */
+  readonly model?: string | undefined;
   readonly iconUrl?: string | null | undefined;
   readonly size?: number;
 };
@@ -75,12 +82,54 @@ function AcpRegistryProviderIcon(props: {
   );
 }
 
+function ModelMakerIcon(props: {
+  readonly maker: ModelMaker;
+  readonly color: string;
+  readonly size: number;
+}) {
+  const clipId = useId();
+  const { viewBox, makerClip, pi, maker: marks } = modelMakerIconLayout;
+  return (
+    <Svg width={props.size} height={props.size} viewBox={viewBox} fill="none">
+      <Defs>
+        <ClipPath id={clipId}>
+          <Path d={makerClip} />
+        </ClipPath>
+      </Defs>
+      <G clipPath={`url(#${clipId})`}>
+        <Path
+          transform={marks[props.maker].transform}
+          fill={props.color}
+          fillRule="evenodd"
+          d={marks[props.maker].d}
+        />
+      </G>
+      <G transform={pi.transform}>
+        {pi.paths.map((path) => (
+          <Path key={path.d} d={path.d} fill={props.color} fillRule={path.fillRule} />
+        ))}
+      </G>
+    </Svg>
+  );
+}
+
 export function ProviderIcon(props: ProviderIconProps) {
   const { themeAppearance } = useAppearancePreferences();
   const isDarkMode = themeAppearance === "dark";
   const gradientId = useId();
   const size = props.size ?? 16;
   const mono = isDarkMode ? "#e5e5e5" : "#171717";
+
+  const maker = resolveModelMaker(props.provider, props.model);
+  if (maker) {
+    return (
+      <ModelMakerIcon
+        maker={maker}
+        color={modelMakerIconLayout.fill[isDarkMode ? "dark" : "light"]}
+        size={size}
+      />
+    );
+  }
 
   if (props.provider?.trim().toLowerCase() === "antigravity") {
     return (
@@ -169,6 +218,7 @@ export function ProviderIcon(props: ProviderIconProps) {
 export function ProviderInstanceIcon(props: {
   readonly iconUrl?: string | null;
   readonly provider: string | null | undefined;
+  readonly model?: string | undefined;
   readonly size?: number;
   readonly displayName: string;
   readonly accentColor?: string;
@@ -222,7 +272,12 @@ export function ProviderInstanceIcon(props: {
   ) : null;
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-      <ProviderIcon iconUrl={props.iconUrl} provider={props.provider} size={size} />
+      <ProviderIcon
+        iconUrl={props.iconUrl}
+        provider={props.provider}
+        model={props.model}
+        size={size}
+      />
       {corner && badge ? (
         // An absolute view is capped at the logo width, so a wider anchor holds the tab.
         <View

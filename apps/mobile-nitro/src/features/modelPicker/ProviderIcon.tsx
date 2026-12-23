@@ -4,6 +4,7 @@ import {
   providerInstanceInitials,
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
+import { resolveModelMaker } from "@t3tools/client-runtime/model-maker-icon";
 import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
 import { memo } from "react";
 import { Image, type ImageStyleProps, Text, View } from "nitro-ui-renderer";
@@ -11,7 +12,7 @@ import { Image, type ImageStyleProps, Text, View } from "nitro-ui-renderer";
 import { Icon } from "../../ui/Icon.tsx";
 import { imageLoaderFor, svgImageLoaderFor } from "../../ui/RemoteImage.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { providerIcons } from "./icons/index.ts";
+import { modelMakerIcons, providerIcons } from "./icons/index.ts";
 
 const boxLayoutBySize = new Map<number, { readonly width: number; readonly height: number }>();
 function boxLayout(size: number) {
@@ -52,6 +53,8 @@ function acpImageStyle(tintColor: string, opacity?: number): ImageStyleProps {
  */
 export const ProviderIcon = memo(function ProviderIcon(props: {
   readonly driver: string;
+  /** Names the model, so a provider that routes to several companies shows whose it is. */
+  readonly model?: string | undefined;
   readonly size: number;
   readonly iconUrl?: string | null | undefined;
   readonly opacity?: number;
@@ -82,7 +85,8 @@ export const ProviderIcon = memo(function ProviderIcon(props: {
       />
     );
   }
-  const icon = providerIcons[props.driver];
+  const maker = resolveModelMaker(props.driver, props.model);
+  const icon = maker ? modelMakerIcons[maker] : providerIcons[props.driver];
   if (icon === undefined) {
     return <Icon name="cpu" size={props.size} color={theme.secondary} opacity={props.opacity} />;
   }
