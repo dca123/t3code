@@ -15,7 +15,7 @@ import {
   DirectoryWatchBackend,
   watchDirectoryEntry,
   watchDirectoryPath,
-} from "./watchDirectoryReplacements.ts";
+} from "@t3tools/shared/watchDirectoryReplacements";
 
 // Watches open silently and report only what a test sends, as a macOS watch can stay
 // silent before it is armed.

@@ -2,6 +2,9 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type McpServerName,
   type McpServerProjectOverride,
+  type CustomModelChange,
+  type ModelPreferenceChange,
+  type ModelPreferenceError,
   ModelSelection,
   ProjectId,
   ProjectScript,
@@ -16,6 +19,7 @@ import {
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   ResponseStreamingMode,
+  type ServerProvider,
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsPatch,
@@ -63,8 +67,9 @@ import {
 } from "@t3tools/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
+import { applyModelPreferenceChange } from "./provider/modelPreferences.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
-import { watchDirectoryReplacements } from "./watchDirectoryReplacements.ts";
+import { watchDirectoryReplacements } from "@t3tools/shared/watchDirectoryReplacements";
 import {
   readSecretFieldValues,
   sourceControlHostSecretName,
@@ -258,13 +263,30 @@ function withoutUnknownSecretProviderConfigs(
   ) as ServerSettings["secretProviders"];
 }
 
+// A rename or credential save can arrive with an older picker snapshot.
+function withStoredCustomModels(
+  previous: ProviderInstanceConfig | undefined,
+  next: ProviderInstanceConfig,
+) {
+  if (previous?.driver !== next.driver) return next;
+  const config = next.config ?? {};
+  if (!Predicate.isObject(config) || Array.isArray(config)) return next;
+  const stored = Predicate.isObject(previous.config) ? previous.config.customModels : undefined;
+  if (stored === undefined && config.customModels === undefined) return next;
+  const { customModels: _stale, ...rest } = config;
+  return { ...next, config: stored === undefined ? rest : { ...rest, customModels: stored } };
+}
+
 export function applyProviderInstanceMutation(
   settings: ServerSettings,
   mutation: ProviderInstanceMutation,
 ): ServerSettings {
   const providerInstances = { ...settings.providerInstances };
   if (mutation.operation === "upsert" || mutation.operation === "create") {
-    providerInstances[mutation.instanceId] = mutation.instance;
+    providerInstances[mutation.instanceId] =
+      mutation.operation === "create"
+        ? mutation.instance
+        : withStoredCustomModels(providerInstances[mutation.instanceId], mutation.instance);
     return { ...settings, providerInstances };
   }
   const driver = providerInstances[mutation.instanceId]?.driver;
@@ -410,6 +432,11 @@ export class ServerSettingsService extends Context.Service<
       guard?: (current: ServerSettings) => boolean,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
+    readonly updateModelPreferences: (
+      provider: ServerProvider,
+      change: ModelPreferenceChange | CustomModelChange,
+    ) => Effect.Effect<ServerSettings, ServerSettingsError | ModelPreferenceError>;
+
     readonly updateProviderInstance: (
       mutation: ProviderInstanceMutation,
       patch?: ServerSettingsPatch,
@@ -466,10 +493,10 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
   const writeSemaphore = yield* Semaphore.make(1);
   const getSettings = Ref.get(currentSettingsRef).pipe(Effect.map(resolveTextGenerationProvider));
 
-  const updateTestSettings = (
-    update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
+  const updateTestSettings = <E>(
+    update: (current: ServerSettings) => Effect.Effect<ServerSettings, E>,
     guard?: (current: ServerSettings) => boolean,
-  ): Effect.Effect<ServerSettings, ServerSettingsError> =>
+  ): Effect.Effect<ServerSettings, ServerSettingsError | E> =>
     writeSemaphore.withPermits(1)(
       Effect.gen(function* () {
         const current = yield* Ref.get(currentSettingsRef);
@@ -493,6 +520,8 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
         (currentSettings) => Effect.succeed(applyServerSettingsPatch(currentSettings, patch)),
         guard,
       ),
+    updateModelPreferences: (provider, change) =>
+      updateTestSettings((current) => applyModelPreferenceChange(current, provider, change)),
     updateProviderInstance: (mutation, patch = {}) =>
       updateTestSettings((currentSettings) =>
         Effect.gen(function* () {
@@ -1584,11 +1613,11 @@ const make = Effect.gen(function* () {
     );
   };
 
-  const updateAndPersistSettings = (
+  const updateAndPersistSettings = <E>(
     patch: ServerSettingsPatch,
-    update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
+    update: (current: ServerSettings) => Effect.Effect<ServerSettings, E>,
     guard?: (current: ServerSettings) => boolean,
-  ): Effect.Effect<ServerSettings, ServerSettingsError> =>
+  ): Effect.Effect<ServerSettings, ServerSettingsError | E> =>
     writeSemaphore.withPermits(1)(
       Effect.gen(function* () {
         const { settings: current, parseFailure } = yield* reloadSettings;
@@ -1604,14 +1633,13 @@ const make = Effect.gen(function* () {
           const snapshot = yield* getMaterializedSettings;
           if (!guard(snapshot)) return snapshot;
         }
+        const proposed = yield* update(current);
+
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
         const updated = withoutRedirectedSecrets(
           current,
-          withEchoedObservabilityUrls(
-            current,
-            withEchoedSecretReferences(current, yield* update(current)),
-          ),
+          withEchoedObservabilityUrls(current, withEchoedSecretReferences(current, proposed)),
         );
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
         const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
@@ -1641,6 +1669,7 @@ const make = Effect.gen(function* () {
             managedBy: managedPolicy?.organization,
           });
         }
+        if (Equal.equals(proposed, current)) return yield* getMaterializedSettings;
         // After vetting, which can keep stored variables a policy hides from clients.
         const persisted = yield* persistSettingsSecrets(
           current,
@@ -1839,6 +1868,10 @@ const make = Effect.gen(function* () {
             Effect.as(applyServerSettingsPatch(current, patch)),
           ),
         guard,
+      ),
+    updateModelPreferences: (provider, change) =>
+      updateAndPersistSettings({}, (current) =>
+        applyModelPreferenceChange(current, provider, change),
       ),
     updateProviderInstance: (mutation, patch = {}) =>
       updateAndPersistSettings(patch, (current) =>

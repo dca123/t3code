@@ -1,6 +1,7 @@
 import {
   type EnvironmentId,
   type ProjectReadFileResult,
+  type OrchestrationV2ProviderSession,
   isProviderWorkspaceSnapshotCurrent,
   isProviderWorkspaceSnapshotPending,
   PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS,
@@ -221,13 +222,27 @@ function resolveProviderModelsForCwd(
   return resolveProviderWorkspaceSnapshot(provider, cwd)?.models ?? provider.models;
 }
 
-/** Providers keep their identity unless the cwd has its own catalog. */
 export function resolveProvidersForCwd<P extends ServerProvider>(
   providers: ReadonlyArray<P>,
   cwd: string | null | undefined,
+  session?: OrchestrationV2ProviderSession,
 ): ReadonlyArray<P> {
+  const sessionDefault = session?.defaultModel;
   const resolved = providers.map((provider) => {
     const models = resolveProviderModelsForCwd(provider, cwd);
+    if (
+      sessionDefault &&
+      session?.providerInstanceId === provider.instanceId &&
+      session.status !== "stopped" &&
+      session.status !== "error"
+    ) {
+      return {
+        ...provider,
+        models: models.map((model) =>
+          model.slug === sessionDefault.slug ? { ...model, ...sessionDefault } : model,
+        ),
+      };
+    }
     return models === provider.models ? provider : { ...provider, models };
   });
   return resolved.every((provider, index) => provider === providers[index]) ? providers : resolved;

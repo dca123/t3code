@@ -66,6 +66,7 @@ import {
   OrchestrationGetTurnDiffInput,
   OrchestrationGetTurnDiffResult,
 } from "./checkpointDiff.ts";
+import { ModelCapabilities } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { ThreadIssueKey, ThreadIssueLink, ThreadIssueLinkSource } from "./issue.ts";
 import {
@@ -1285,6 +1286,14 @@ export const OrchestrationV2ProviderSession = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   model: Schema.NullOr(TrimmedNonEmptyString),
   capabilities: OrchestrationV2ProviderCapabilities,
+  /** A live session can inherit a different default than the next process will start with. */
+  defaultModel: Schema.optionalKey(
+    Schema.Struct({
+      slug: TrimmedNonEmptyString,
+      name: TrimmedNonEmptyString,
+      capabilities: ModelCapabilities,
+    }),
+  ),
   extensionStatuses: Schema.optional(
     Schema.Array(
       Schema.Struct({

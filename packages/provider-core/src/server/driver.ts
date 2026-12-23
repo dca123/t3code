@@ -5,6 +5,7 @@ import type {
   AcpRegistryListProvidersResult,
   AcpRegistryOperationError,
   AcpRegistrySetProviderInput,
+  ModelCapabilities,
   ProviderDriverKind,
   ResolvedProviderInstanceEnvironment,
   ProviderInstanceId,
@@ -31,6 +32,8 @@ export interface ProviderDriverMetadata {
   /** Defaults to true; false rejects multiple instances of a global resource. */
   readonly supportsMultipleInstances?: boolean;
   readonly hasDefaultInstance?: boolean;
+  /** Opt in when runtime consumers use applyCustomModels instead of capturing config.customModels. */
+  readonly liveCustomModelCapabilities?: ModelCapabilities;
 }
 
 export type ProviderWorkspaceSnapshot = ServerProvider &
@@ -133,6 +136,8 @@ export interface ProviderDriverCreateInput<Config> {
    * allowed. Read it on each probe: it changes without recreating the instance.
    */
   readonly usageAccess?: Effect.Effect<boolean>;
+  /** Apply to freshly discovered models at read time, never to an already overlaid snapshot. */
+  readonly applyCustomModels?: (models: ServerProvider["models"]) => ServerProvider["models"];
   readonly config: Config;
 }
 

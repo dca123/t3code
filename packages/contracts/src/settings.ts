@@ -39,7 +39,9 @@ import {
 } from "./environment.ts";
 import { KeybindingShortcut } from "./keybindings.ts";
 import {
+  CustomModelEntry,
   CustomModelSetting,
+  MAX_CUSTOM_MODEL_LENGTH,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
   ProviderOptionSelections,
@@ -60,6 +62,7 @@ import {
 } from "./preview.ts";
 import {
   ProviderInstanceConfig,
+  ProviderInstanceMutation,
   ProviderInstanceId,
   ProviderDriverKind,
 } from "./providerInstance.ts";
@@ -394,6 +397,68 @@ export const ModelFavorite = Schema.Struct({
   model: TrimmedNonEmptyString,
 });
 export const ModelFavorites = Schema.Array(ModelFavorite);
+export const ModelPreferenceChange = Schema.Struct({
+  action: Schema.Literals([
+    "favorite",
+    "unfavorite",
+    "hide",
+    "restore",
+    "addCustom",
+    "removeCustom",
+    "reorder",
+  ]),
+  models: Schema.Array(TrimmedNonEmptyString),
+});
+export type ModelPreferenceChange = typeof ModelPreferenceChange.Type;
+
+export const CustomModelChange = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literals(["addCustom", "removeCustom"]),
+    models: ModelPreferenceChange.fields.models,
+  }),
+  Schema.Struct({ action: Schema.Literal("editCustom"), entry: CustomModelEntry }),
+]);
+export type CustomModelChange = typeof CustomModelChange.Type;
+
+export const ProviderSettingsMutation = Schema.Union([
+  ProviderInstanceMutation,
+  Schema.Struct({
+    operation: Schema.Literal("customModels"),
+    instanceId: ProviderInstanceId,
+    change: CustomModelChange,
+  }),
+]);
+export type ProviderSettingsMutation = typeof ProviderSettingsMutation.Type;
+
+export class ModelPreferenceError extends Schema.TaggedError<
+  ModelPreferenceError,
+  { readonly brand: unique symbol }
+>()("ModelPreferenceError", {
+  reason: Schema.Literals([
+    "empty",
+    "stale",
+    "unknown",
+    "custom",
+    "unsupported",
+    "builtIn",
+    "length",
+    "config",
+  ]),
+}) {
+  override get message() {
+    return {
+      empty: "Supply at least one model ID. Only reorder accepts an empty list.",
+      stale: "The provider instance changed. Refresh the provider list and try again.",
+      unknown: "Use model IDs from orchestrator_capabilities or add a custom model first.",
+      custom: "Custom models cannot be hidden. Use removeCustom to remove them.",
+      unsupported: "Antigravity does not support custom models.",
+      builtIn: "Built-in models cannot be added as custom models.",
+      length: `Custom model IDs must be ${MAX_CUSTOM_MODEL_LENGTH} characters or less.`,
+      config: "Check the provider configuration in Settings before editing custom models.",
+    }[this.reason];
+  }
+}
+
 export const ProviderModelPreferences = Schema.Record(
   ProviderInstanceId,
   Schema.Struct({

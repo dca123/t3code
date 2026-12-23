@@ -6,6 +6,7 @@ import {
   type McpServerVariable,
   OrchestratorMcpFailure,
   type ProjectId,
+  type ProviderInstanceId,
   type SecretRef,
   type ServerSettings,
 } from "@t3tools/contracts";
@@ -16,10 +17,15 @@ import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import { threadWorkspaceRoot } from "../../../project/threadWorkspaceRoot.ts";
+
+import { modelPreferences } from "../../../provider/modelPreferences.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { withWorkspaceModels } from "../../OrchestratorMcpService.ts";
 import { readCaller, unavailable } from "../../threadAccess.ts";
 import { EnvironmentToolkit } from "./tools.ts";
 
@@ -290,6 +296,25 @@ const access = Effect.gen(function* () {
     });
   return { ...context, descriptor, settings: yield* Settings.ServerSettingsService };
 });
+const modelProvider = Effect.fn("EnvironmentToolkit.modelProvider")(function* (
+  id: ProviderInstanceId,
+) {
+  const { scope, settings } = yield* access;
+  const cwd = scope.thread ? yield* threadWorkspaceRoot(scope.thread.threadId) : undefined;
+  const providers = yield* (yield* ProviderRegistry.ProviderRegistry).getProviders;
+  const provider = withWorkspaceModels(providers, cwd).find((entry) => entry.instanceId === id);
+  if (!provider) return yield* invalid("Use a providerInstanceId from orchestrator_capabilities.");
+  return { provider, settings };
+});
+
+const withCallerLock = Effect.fnUntraced(function* <A, E, R>(update: Effect.Effect<A, E, R>) {
+  const scope = yield* McpInvocationContext.McpInvocationContext;
+  const executor = yield* ThreadCommandExecutor.ThreadCommandExecutor;
+  return yield* scope.thread === undefined
+    ? update
+    : executor.withLock(scope.thread.threadId, update);
+});
+
 export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
   t3_environment_read: McpToolAccess.reads(() =>
     Effect.gen(function* () {
@@ -306,21 +331,42 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
     }),
   ),
   t3_environment_preferences_update: McpToolAccess.writesEnvironment((patch, check) =>
-    Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
-      const executor = yield* ThreadCommandExecutor.ThreadCommandExecutor;
-      const update = Effect.gen(function* () {
+    withCallerLock(
+      Effect.gen(function* () {
         // The turn may have ended, or the thread's modes changed, while this waited for the lock.
         yield* check;
         const { settings } = yield* access;
         return preferences(
           yield* settings.updateSettings(patch).pipe(Effect.mapError(unavailable)),
         );
-      });
-      return yield* scope.thread === undefined
-        ? update
-        : executor.withLock(scope.thread.threadId, update);
+      }),
+    ),
+  ),
+  t3_model_preferences_read: McpToolAccess.reads(({ providerInstanceId }) =>
+    Effect.gen(function* () {
+      const { provider, settings } = yield* modelProvider(providerInstanceId);
+      return modelPreferences(
+        yield* settings.getSettings.pipe(Effect.mapError(unavailable)),
+        provider,
+      );
     }),
+  ),
+  t3_model_preferences_update: McpToolAccess.writesEnvironment(
+    ({ providerInstanceId, ...change }, check) =>
+      withCallerLock(
+        Effect.gen(function* () {
+          yield* check;
+          const { provider, settings } = yield* modelProvider(providerInstanceId);
+          const next = yield* settings
+            .updateModelPreferences(provider, change)
+            .pipe(
+              Effect.mapError((error) =>
+                error._tag === "ModelPreferenceError" ? invalid(error.message) : unavailable(),
+              ),
+            );
+          return modelPreferences(next, provider);
+        }),
+      ),
   ),
   t3_mcp_servers_read: McpToolAccess.reads(({ projectId }) =>
     Effect.gen(function* () {
@@ -332,12 +378,10 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
     }),
   ),
   t3_mcp_server_update: McpToolAccess.writesEnvironment(({ projectId, name, server }, check) =>
-    Effect.gen(function* () {
-      const scope = yield* McpInvocationContext.McpInvocationContext;
-      const executor = yield* ThreadCommandExecutor.ThreadCommandExecutor;
-      const update = Effect.gen(function* () {
+    withCallerLock(
+      Effect.gen(function* () {
         const { caller } = yield* check;
-        const { settings } = yield* access;
+        const { settings, scope } = yield* access;
         const current = yield* settings.getSettings.pipe(Effect.mapError(unavailable));
         if (projectId !== undefined) {
           yield* requireProject(projectId);
@@ -369,10 +413,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
             ),
           );
         return mcpServersView(saved.mcpServers);
-      });
-      return yield* scope.thread === undefined
-        ? update
-        : executor.withLock(scope.thread.threadId, update);
-    }),
+      }),
+    ),
   ),
 });

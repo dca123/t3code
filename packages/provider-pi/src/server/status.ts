@@ -51,7 +51,11 @@ import {
   enrichProviderSnapshotWithVersionAdvisory,
   type ProviderMaintenanceCapabilities,
 } from "@t3tools/provider-core/server/maintenanceResolver";
-import { EMPTY_PI_MODEL_CAPABILITIES, piModelCapabilities } from "./modelCapabilities.ts";
+import {
+  EMPTY_PI_MODEL_CAPABILITIES,
+  piDefaultModel,
+  piModelCapabilities,
+} from "./modelCapabilities.ts";
 import {
   parsePiDiscoveredCommands,
   withPiBuiltinSlashCommands,
@@ -74,17 +78,14 @@ const decodePiAuthCheck = Schema.decodeUnknownOption(
 );
 
 const PI_DEFAULT_MODEL: ServerProviderModel = {
-  slug: "default",
-  name: "Pi default",
+  ...piDefaultModel(undefined),
   isCustom: false,
-  capabilities: EMPTY_PI_MODEL_CAPABILITIES,
 };
 
 interface PiDiscovery extends PiDiscoveredCommands {
   readonly models: ReadonlyArray<ServerProviderModel>;
   readonly composerModelIds: ReadonlyArray<string> | undefined;
   /** Pi default runs Pi's active model, so it offers that model's options. */
-  readonly defaultModelCapabilities: ServerProviderModel["capabilities"];
   readonly authenticated: boolean;
   /** Pi's active model when Pi lists no model of its provider, so it cannot start a turn. */
   readonly unavailableActiveModel: { readonly provider: string; readonly id: string } | undefined;
@@ -94,14 +95,9 @@ interface PiDiscovery extends PiDiscoveredCommands {
 
 function piModelsFromSettings(
   customModels: ReadonlyArray<CustomModelSetting> | undefined,
-  discovered: ReadonlyArray<ServerProviderModel> = [],
-  defaultModelCapabilities: ServerProviderModel["capabilities"] = PI_DEFAULT_MODEL.capabilities,
+  discovered: ReadonlyArray<ServerProviderModel> = [PI_DEFAULT_MODEL],
 ): ReadonlyArray<ServerProviderModel> {
-  return providerModelsFromSettings(
-    [{ ...PI_DEFAULT_MODEL, capabilities: defaultModelCapabilities }, ...discovered],
-    customModels ?? [],
-    EMPTY_PI_MODEL_CAPABILITIES,
-  );
+  return providerModelsFromSettings(discovered, customModels ?? [], EMPTY_PI_MODEL_CAPABILITIES);
 }
 
 function parseDiscoveredModels(
@@ -341,19 +337,19 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
   const activeModel = recordField(stateData, "model");
   const activeProvider = recordString(activeModel, "provider");
   const activeModelId = recordString(activeModel, "id");
+  const active = discoveredModels.find(
+    (model) =>
+      model.subProvider === activeProvider && model.slug === `${activeProvider}/${activeModelId}`,
+  );
+  const defaultModel = { ...piDefaultModel(active), isCustom: false };
+  const models = discoveredModels.map((model) =>
+    textGenerationModelSlugs && !textGenerationModelSlugs.has(model.slug)
+      ? { ...model, supportsTextGeneration: false }
+      : model,
+  );
   return {
     composerModelIds: Option.isSome(scopeProbe) ? yield* scopeProbe.value.read : undefined,
-    models:
-      textGenerationModelSlugs === undefined
-        ? discoveredModels
-        : discoveredModels.map((model) =>
-            textGenerationModelSlugs.has(model.slug)
-              ? model
-              : { ...model, supportsTextGeneration: false },
-          ),
-    defaultModelCapabilities:
-      discoveredModels.find((model) => model.slug === `${activeProvider}/${activeModelId}`)
-        ?.capabilities ?? PI_DEFAULT_MODEL.capabilities,
+    models: [defaultModel, ...models],
     slashCommands: withPiBuiltinSlashCommands(slashCommands),
     skills,
     authenticated: discoveredModels.length > 0,
@@ -698,11 +694,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   }
 
   const discovery = discoveryExit.value.value;
-  const models = piModelsFromSettings(
-    piSettings.customModels,
-    discovery.models,
-    discovery.defaultModelCapabilities,
-  );
+  const models = piModelsFromSettings(piSettings.customModels, discovery.models);
   const message = !discovery.authenticated
     ? "Pi has no usable models. Run `pi` in a terminal and use /login, or configure an API key in ~/.pi/agent."
     : discovery.unavailableActiveModel === undefined
@@ -732,7 +724,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
     }),
     ...(discovery.composerModelIds === undefined
       ? {}
-      : { composerModelIds: discovery.composerModelIds }),
+      : { composerModelIds: [...discovery.composerModelIds, PI_DEFAULT_MODEL.slug] }),
     ...(discovery.textGenerationUnavailable ? { supportsTextGeneration: false } : {}),
   };
 });

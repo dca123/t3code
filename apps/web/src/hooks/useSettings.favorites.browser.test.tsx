@@ -123,7 +123,7 @@ function FavoriteEditor({
   toggles: Array<() => Promise<void>>;
   onClicked: (pending: Promise<void>) => void;
 }) {
-  const toggle = useToggleEnvironmentModelFavorite(environmentId);
+  const toggle = useToggleEnvironmentModelFavorite(environmentId, []);
   const onClick = () => toggle(provider, model);
   toggles.push(onClick);
   return <button onClick={() => onClicked(onClick())}>Toggle favorite</button>;

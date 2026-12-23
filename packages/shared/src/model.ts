@@ -1,5 +1,9 @@
 import {
-  type CustomModelSetting,
+  type CustomModelChange,
+  CustomModelSetting,
+  ModelPreferenceError,
+  MAX_CUSTOM_MODEL_LENGTH,
+  type ProviderInstanceConfig,
   MODEL_SLUG_ALIASES_BY_PROVIDER,
   ModelCapabilities,
   type ModelSelection,
@@ -9,6 +13,8 @@ import {
   type ProviderOptionSelection,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { copySorted } from "./Array.ts";
 
@@ -515,7 +521,7 @@ export function readCustomModelEntries(value: unknown): CustomModelDefinition[] 
   return entries;
 }
 
-export function toCustomModelSetting(entry: CustomModelDefinition): CustomModelSetting {
+function toCustomModelSetting(entry: CustomModelDefinition): CustomModelSetting {
   const descriptors = entry.capabilities?.optionDescriptors ?? [];
   const name = entry.name !== entry.slug ? entry.name : undefined;
   if (!name && descriptors.length === 0) return entry.slug;
@@ -527,6 +533,49 @@ export function toCustomModelSetting(entry: CustomModelDefinition): CustomModelS
       : {}),
   };
 }
+
+const isCustomList = Schema.is(Schema.Array(CustomModelSetting));
+export const changeCustomModels = Effect.fn("ModelPreferences.changeCustomModels")(function* (
+  instance: ProviderInstanceConfig,
+  change: CustomModelChange,
+) {
+  const { action } = change;
+  const ids = new Set(change.action === "editCustom" ? [change.entry.slug] : change.models);
+  const config = instance.config === undefined ? {} : instance.config;
+  if (!Predicate.isObject(config) || Array.isArray(config)) {
+    return yield* new ModelPreferenceError({ reason: "config" });
+  }
+  const entries = config.customModels === undefined ? [] : config.customModels;
+  if (!isCustomList(entries)) return yield* new ModelPreferenceError({ reason: "config" });
+  const slug = (entry: CustomModelSetting) =>
+    (typeof entry === "string" ? entry : entry.slug).trim();
+  const custom = new Set(entries.map(slug));
+  const changed = [...ids].filter((model) =>
+    action === "addCustom" ? !custom.has(model) : custom.has(model),
+  );
+  if (!changed.length) {
+    if (action === "editCustom") return yield* new ModelPreferenceError({ reason: "stale" });
+    return instance;
+  }
+  if (action === "addCustom" && changed.some((model) => model.length > MAX_CUSTOM_MODEL_LENGTH)) {
+    return yield* new ModelPreferenceError({ reason: "length" });
+  }
+  let customModels: readonly CustomModelSetting[];
+  if (change.action === "editCustom") {
+    const edit = toCustomModelSetting({
+      slug: change.entry.slug,
+      name: change.entry.name ?? change.entry.slug,
+      capabilities: change.entry.capabilities ?? null,
+    });
+    customModels = entries.map((entry) => (slug(entry) === change.entry.slug ? edit : entry));
+  } else if (action === "addCustom") {
+    customModels = [...entries, ...changed];
+  } else {
+    customModels = entries.filter((entry) => !ids.has(slug(entry)));
+  }
+
+  return { ...instance, config: { ...config, customModels } };
+});
 
 export function resolveSelectableModel(
   provider: ProviderDriverKind,

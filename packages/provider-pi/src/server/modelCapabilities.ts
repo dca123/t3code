@@ -2,6 +2,7 @@ import {
   type ModelCapabilities,
   type ProviderOptionChoice,
   type ProviderOptionDescriptor,
+  type ServerProviderModel,
 } from "@t3tools/contracts";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as Predicate from "effect/Predicate";
@@ -29,6 +30,16 @@ const PI_THINKING_LEVEL_LABELS: Record<PiThinkingLevel, string> = {
 export const EMPTY_PI_MODEL_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
+
+export function piDefaultModel(
+  model: Pick<ServerProviderModel, "name" | "capabilities"> | undefined,
+) {
+  return {
+    slug: "default",
+    name: model ? `${model.name} (Pi default)` : "Pi default",
+    capabilities: model?.capabilities ?? EMPTY_PI_MODEL_CAPABILITIES,
+  };
+}
 
 /** Selecting Standard sends no `service_tier`, leaving the endpoint's default. */
 export const PI_STANDARD_SERVICE_TIER = "default";

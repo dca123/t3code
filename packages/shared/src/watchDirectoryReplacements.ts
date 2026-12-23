@@ -2,7 +2,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
+import { resolveSymlinkTarget } from "./symlink.ts";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -147,9 +147,9 @@ const resolveLinkedPath = Effect.fn("watchDirectoryReplacements.resolveLinkedPat
 });
 
 /** Watch replacements of a configured directory and nearby ancestors of its symlink target. */
-export const watchDirectoryPath = (
+export const watchDirectoryPath = <R>(
   directory: string,
-  watchChild: Stream.Stream<void>,
+  watchChild: Stream.Stream<void, never, R>,
   consumeMissingObservation: Effect.Effect<boolean>,
 ) => {
   const entry = NodePath.resolve(directory);

@@ -1,3 +1,4 @@
+import "~/index.css";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
   EnvironmentId,
@@ -156,8 +157,8 @@ it("uses the environment's composer order for equivalent Opus routes without ove
   ]);
   const modelOptionsByInstance = new Map([
     [instanceId, [codexModel]],
-    [pi, [otherPiModel]],
-    [piT3, [otherPiModel]],
+    [pi, [piModel, otherPiModel]],
+    [piT3, [piModel, otherPiModel]],
     [antigravity, [antigravityModel, exactOpusModel]],
   ]);
   const pick = vi.fn();
@@ -255,6 +256,25 @@ it("uses the environment's composer order for equivalent Opus routes without ove
   await expect.element(firstOption).toHaveAccessibleName(piRoute);
   await search.fill(piModel.name);
   await expect.element(firstOption).toHaveAccessibleName(piRoute);
+  await search.fill("");
+  const onlyFavorites = page.getByRole("button", { name: "Favorites only" });
+  await onlyFavorites.click();
+  await expect.element(firstOption).toHaveAccessibleName(piRoute);
+  await expect
+    .element(page.getByRole("option", { name: antigravityRoute }))
+    .not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await page.getByRole("button", { name: codexModel.name }).click();
+  await expect.element(onlyFavorites).toHaveAttribute("aria-pressed", "true");
+  await act(() =>
+    appAtomRegistry.set(antigravityFirstSettings, {
+      ...appAtomRegistry.get(antigravityFirstSettings)!,
+      favorites: [{ provider: pi, model: otherPiModel.slug }],
+    }),
+  );
+  await expect.element(firstOption).toHaveAccessibleName(otherPiModel.name);
+  await onlyFavorites.click();
+  await expect.element(page.getByRole("option", { name: antigravityRoute })).toBeVisible();
 });
 
 it("locks background scroll on the owning pop-out window instead of the main window", async () => {

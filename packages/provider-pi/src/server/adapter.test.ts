@@ -1214,14 +1214,16 @@ describe("PiAdapter", () => {
     "resets applied thinking when returning to Pi default (failed first restore: %s)",
     (failFirstRestore) =>
       Effect.gen(function* () {
-        const { fake, thread } = yield* openPi({
-          setup: (f) =>
+        const { fake, thread, harness } = yield* openPi({
+          setup: (f) => {
+            f.queueModels([{ provider: "xai", id: "grok-4.6", name: "Grok 4.6", reasoning: true }]);
             f.queueState({
               model: { provider: "xai", id: "grok-4.6" },
               thinkingLevel: "medium",
               sessionFile: FAKE_SESSION_FILE,
               sessionId: "abc",
-            }),
+            });
+          },
         });
         const highA = sel("anthropic/model-a", [{ id: "thinking", value: "high" }]);
         const first = yield* thread.startTurn("Hello pi", { modelSelection: highA });
@@ -1234,6 +1236,16 @@ describe("PiAdapter", () => {
         yield* fake.takeRequest("prompt");
         yield* fake.emitTurnEnd();
         yield* first.awaitTerminal();
+
+        const inherited = harness.session.providerSession.defaultModel;
+        assert.equal(inherited?.name, "Grok 4.6 (Pi default)");
+        const thinking = inherited?.capabilities.optionDescriptors?.find(
+          (option) => option.id === "thinking",
+        );
+        assert.equal(
+          thinking?.type === "select" && thinking.options.find((level) => level.isDefault)?.id,
+          "medium",
+        );
 
         if (failFirstRestore) {
           fake.failNextThinking();

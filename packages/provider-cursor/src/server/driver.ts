@@ -24,7 +24,11 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import type { CursorAdapterDriverEnv } from "./adapter.ts";
 import { CursorProviderCapabilities } from "./capabilities.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
-import { buildInitialCursorProviderSnapshot, checkCursorProviderStatus } from "./status.ts";
+import {
+  buildInitialCursorProviderSnapshot,
+  checkCursorProviderStatus,
+  EMPTY_CAPABILITIES,
+} from "./status.ts";
 import * as CursorSdkCatalog from "./CursorSdkCatalog.ts";
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider";
 import {
@@ -75,6 +79,7 @@ export const CursorDriver: ProviderDriver<
   driverKind: DRIVER_KIND,
   metadata: {
     displayName: "Grok Build",
+    liveCustomModelCapabilities: EMPTY_CAPABILITIES,
     supportsMultipleInstances: true,
   },
   configSchema: CursorSettings,
@@ -101,6 +106,7 @@ export const CursorDriver: ProviderDriver<
     accentColor,
     environment,
     enabled,
+    applyCustomModels,
     config,
   }) {
     const host = yield* ProviderHost.ProviderHost;
@@ -193,6 +199,7 @@ export const CursorDriver: ProviderDriver<
       });
 
     let catalogModels: ReadonlyArray<ServerProviderModel> = [];
+    const getModels = () => applyCustomModels?.(catalogModels) ?? catalogModels;
     let catalogSdkModels: ReadonlyArray<SDKModel> = [];
     // The status check needs api.cursor.com, so a failure Cursor did not answer with a 4xx
     // (a network outage, timeout or 5xx) is retried soon, not after a full interval.
@@ -208,7 +215,7 @@ export const CursorDriver: ProviderDriver<
           instanceId,
           environment: processEnv,
           readEnabledPlugins,
-          getModels: () => catalogModels,
+          getModels,
           getSdkModels: () => catalogSdkModels,
         }).pipe(
           Effect.provideService(CursorAgentSdk.CursorAgentSdkRunner, {
@@ -248,7 +255,7 @@ export const CursorDriver: ProviderDriver<
             processEnv,
             auth.requireApiKey,
             auth.withAccess,
-            () => catalogModels,
+            getModels,
             () => catalogSdkModels,
             sdkRunner,
           ),

@@ -1553,6 +1553,9 @@ export default function ChatView(props: ChatViewProps) {
       ? undefined
       : providersByEnvironment.get(providerEnvironmentId)) ?? EMPTY_PROVIDERS,
     gitCwd,
+    serverProjection?.providerSessions.find(
+      (session) => session.id === activeProviderThread?.providerSessionId,
+    ),
   );
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },

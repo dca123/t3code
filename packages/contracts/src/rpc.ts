@@ -226,7 +226,7 @@ import {
   ProviderUploadFeedbackInput,
   ProviderUploadFeedbackResult,
 } from "./provider.ts";
-import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance.ts";
+import { ProviderInstanceId } from "./providerInstance.ts";
 import {
   IssueCandidates,
   IssueCandidatesInput,
@@ -465,6 +465,8 @@ import {
   ServerSettings,
   ServerSettingsError,
   ServerSettingsUpdateResult,
+  ProviderSettingsMutation,
+  ModelPreferenceError,
   ClientServerSettingsPatch,
   ListTextGeneratorModelsInput,
   ListTextGeneratorModelsResult,
@@ -1221,7 +1223,7 @@ const WsPeerLinksAnswerRequestRpc = Rpc.make(WS_METHODS.peerLinksAnswerRequest, 
   error: Schema.Union([PeerLinkRequestError, EnvironmentAuthorizationError]),
 });
 
-// No in-tree caller; installed Swift TestFlight builds still request it.
+// Legacy provider edits need a fresh instance when the server only accepts whole replacements.
 const WsServerGetSettingsRpc = Rpc.make(WS_METHODS.serverGetSettings, {
   payload: Schema.Struct({}),
   success: ServerSettings,
@@ -1231,14 +1233,14 @@ const WsServerGetSettingsRpc = Rpc.make(WS_METHODS.serverGetSettings, {
 const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
   payload: Schema.Struct({
     patch: ClientServerSettingsPatch,
-    providerInstanceMutation: Schema.optionalKey(ProviderInstanceMutation),
+    providerInstanceMutation: Schema.optionalKey(ProviderSettingsMutation),
     /** Opt-in: encode the reply as default-stripped sparse settings when `settingsDefaultsDigest` matches. */
     sparseResult: Schema.optionalKey(Schema.Boolean),
     /** Compiled digest of client default `ServerSettings`; mismatches fall back to full settings. */
     settingsDefaultsDigest: Schema.optionalKey(TrimmedNonEmptyString),
   }),
   success: ServerSettingsUpdateResult,
-  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
+  error: Schema.Union([ServerSettingsError, ModelPreferenceError, EnvironmentAuthorizationError]),
 });
 
 const WsServerDiscoverSourceControlRpc = Rpc.make(WS_METHODS.serverDiscoverSourceControl, {

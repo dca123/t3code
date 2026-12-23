@@ -1,3 +1,4 @@
+import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -82,7 +83,6 @@ import { foldSearchText } from "@t3tools/shared/path";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
 import { fileChangeOperation } from "@t3tools/shared/toolActivity";
@@ -3381,12 +3381,12 @@ const make = Effect.gen(function* () {
             enabledForCaller(provider) ? provider : { ...provider, enabled: false },
             orchestrationCapableInstanceIds.has(provider.instanceId),
           );
-          const isFavorite = (model: ServerProviderModel) =>
-            (settings.favorites ?? []).some(
-              (favorite) =>
-                favorite.provider === provider.instanceId &&
-                resolveModelFavoriteSlug([provider], favorite) === model.slug,
-            );
+          const favorites = new Set(
+            (settings.favorites ?? [])
+              .filter((favorite) => favorite.provider === provider.instanceId)
+              .map((favorite) => resolveModelFavoriteSlug([provider], favorite)),
+          );
+          const isFavorite = (model: ServerProviderModel) => favorites.has(model.slug);
           const { listed, omitted } = listCapabilityModels({
             provider,
             preferences: settings.providerModelPreferences?.[provider.instanceId],

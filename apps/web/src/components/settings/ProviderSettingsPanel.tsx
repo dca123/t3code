@@ -1,4 +1,5 @@
 import { SettingsGroup } from "./SettingsGroup";
+import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
   AuthSettingsWriteScope,
@@ -25,6 +26,7 @@ import {
   PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
   type ProjectId,
+  type CustomModelChange,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerProvider,
@@ -117,7 +119,6 @@ import { useSearchableSetting } from "./settingsSearch";
 import { CompactIdleThreadsRow } from "./SettingsPanels";
 import {
   backgroundActivityOverrideSettings,
-  buildProviderInstanceUpdatePatch,
   durationToSeconds,
   PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
 } from "./SettingsPanels.logic";
@@ -160,14 +161,6 @@ async function confirmProviderInstanceRemoval(
     ensureLocalApi().dialogs.confirm(message, { variant: "destructive" }),
   );
   return confirmed._tag === "Success" && confirmed.value;
-}
-
-function modelListChanges(current: ReadonlyArray<string>, next: ReadonlyArray<string>) {
-  const currentSet = new Set(current);
-  const nextSet = new Set(next.map((model) => model.trim()).filter(Boolean));
-  return [...new Set([...currentSet, ...nextSet])]
-    .filter((model) => currentSet.has(model) !== nextSet.has(model))
-    .map((model) => ({ model, selected: nextSet.has(model) }));
 }
 
 function providerConfigString(config: unknown, key: string): string | null {
@@ -594,9 +587,9 @@ export function EnvironmentProviderSettings({
   const canRefreshProviders = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const updateModelPreferences = useUpdateEnvironmentModelPreferences(environmentId);
-  const toggleModelFavorite = useToggleEnvironmentModelFavorite(environmentId);
   const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
   const serverProviders = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
+  const toggleModelFavorite = useToggleEnvironmentModelFavorite(environmentId, serverProviders);
   // Hide overrides on older servers that silently ignore providerInstances patches.
   const supportsProjectProviderOverrides = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
@@ -834,20 +827,16 @@ export function EnvironmentProviderSettings({
   const persistInstance = async (
     instanceId: ProviderInstanceId,
     next: ProviderInstanceConfig,
-    textGenerationModelSelection?: Parameters<
-      typeof buildProviderInstanceUpdatePatch
-    >[0]["textGenerationModelSelection"],
-  ) => {
-    const { providerInstances: _providerInstances, ...patch } = buildProviderInstanceUpdatePatch({
-      settings,
-      instanceId,
-      instance: next,
-      textGenerationModelSelection,
-    });
-    const result = await persistProviderInstance(
+    textGenerationModelSelection?: UnifiedSettings["textGenerationModelSelection"],
+  ) =>
+    saveProviderChange(
       { operation: "upsert", instanceId, instance: next },
-      patch,
+      textGenerationModelSelection === undefined ? {} : { textGenerationModelSelection },
     );
+
+  const saveProviderChange = async (...args: Parameters<typeof persistProviderInstance>) => {
+    const [mutation] = args;
+    const result = await persistProviderInstance(...args);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       toastManager.add({
@@ -862,7 +851,11 @@ export function EnvironmentProviderSettings({
     }
     if (
       result._tag === "Success" &&
-      providerInstanceFieldsDropped(next, result.value.providerInstances?.[instanceId])
+      mutation.operation === "upsert" &&
+      providerInstanceFieldsDropped(
+        mutation.instance,
+        result.value.providerInstances?.[mutation.instanceId],
+      )
     ) {
       toastManager.add({
         type: "error",
@@ -871,8 +864,13 @@ export function EnvironmentProviderSettings({
       });
       return false;
     }
-    return result._tag !== "Failure";
+    return result._tag === "Success";
   };
+
+  const updateCustomModels = useStableCallback(
+    (instanceId: ProviderInstanceId, change: CustomModelChange) =>
+      saveProviderChange({ operation: "customModels", instanceId, change }),
+  );
 
   const updateInstance = useStableCallback(
     (
@@ -989,6 +987,7 @@ export function EnvironmentProviderSettings({
     acceptUrlAuthentication,
     runProviderUpdate,
     updateInstance,
+    updateCustomModels,
     enableInstance,
     deleteInstance,
     resetDefaultInstance,
@@ -1315,6 +1314,10 @@ interface ProviderInstanceRowActions {
     candidate: Pick<ProviderSettingsUpdateCandidate, "driver" | "instanceId">,
     targetVersion?: string,
   ) => Promise<void>;
+  readonly updateCustomModels: (
+    instanceId: ProviderInstanceId,
+    change: CustomModelChange,
+  ) => Promise<boolean>;
   readonly updateInstance: (
     instanceId: ProviderInstanceId,
     previous: ProviderInstanceConfig,
@@ -1404,7 +1407,9 @@ function ProviderInstanceRow({
   const hiddenModels = modelPreferences?.hiddenModels ?? NO_MODELS;
   const modelOrder = modelPreferences?.modelOrder ?? NO_MODELS;
   const favoriteModels = Arr.filterMap(favorites, (favorite) =>
-    favorite.provider === instanceId ? Result.succeed(favorite.model) : Result.failVoid,
+    favorite.provider === instanceId
+      ? Result.succeed(resolveModelFavoriteSlug(liveProvider ? [liveProvider] : [], favorite))
+      : Result.failVoid,
   );
   const resetLabel = driverOption?.label ?? String(driver);
   const projectOverride = showProjectOverride
@@ -1553,15 +1558,7 @@ function ProviderInstanceRow({
       onToggleFavorite={(model) => {
         void actions.toggleModelFavorite(instanceId, model);
       }}
-      onFavoriteModelsChange={(next) => {
-        void actions.updateModelPreferences({
-          setModelFavorites: modelListChanges(favoriteModels, next).map(({ model, selected }) => ({
-            provider: instanceId,
-            model,
-            favorite: selected,
-          })),
-        });
-      }}
+      onCustomModelChange={(change) => actions.updateCustomModels(instanceId, change)}
       onModelOrderChange={(nextOrder) => {
         void actions.updateModelPreferences({
           setProviderModelOrder: { provider: instanceId, modelOrder: nextOrder },

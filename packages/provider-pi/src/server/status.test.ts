@@ -365,7 +365,7 @@ describe("PiProvider", () => {
           ],
         );
         assert.equal(snapshot.supportsTextGeneration, undefined);
-        assert.deepEqual(snapshot.composerModelIds, ["demo/demo-model"]);
+        assert.deepEqual(snapshot.composerModelIds, ["demo/demo-model", "default"]);
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 

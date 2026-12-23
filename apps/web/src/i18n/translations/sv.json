@@ -4551,6 +4551,8 @@
   "d7ed4bbe19b84933": ["Modell: ", ["name"]],
   "23272f8283b03525": "Sök modeller...",
   "0b22b1c734847fe6": [["count", "plural", { "one": [["count"], " modell"], "other": [["count"], " modeller"] }]],
+  "056a7d2d40da10d3": "Endast favoriter",
+  "7aad45683a1c4096": "Inga favoritmodeller",
   "a6979d1580d6e58e": "Söker projektmodeller...",
   "1c0ea80db888744e": "Inga modeller hittades",
   "1b4fa45dbaca4b1d": "Leverantörsinställningar",

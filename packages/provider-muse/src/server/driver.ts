@@ -19,6 +19,7 @@ import {
 } from "@t3tools/provider-core/server/lazyAdapter";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { museModelCapabilities } from "./modelCatalog.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import { makeMuseEnvironment, MuseProviderCapabilities } from "./capabilities.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -68,7 +69,11 @@ export const MuseDriver: ProviderDriver<
   Path.Path | MuseUsageHome.MuseUsageHome
 > = {
   driverKind: DRIVER_KIND,
-  metadata: { displayName: "Muse Code", supportsMultipleInstances: true },
+  metadata: {
+    displayName: "Muse Code",
+    supportsMultipleInstances: true,
+    liveCustomModelCapabilities: museModelCapabilities(),
+  },
   usage: museUsageReader,
   configSchema: MuseSettings,
   defaultConfig: () => decodeMuseSettings({}),
@@ -78,6 +83,7 @@ export const MuseDriver: ProviderDriver<
     accentColor,
     environment,
     enabled,
+    applyCustomModels,
     config,
   }) {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -207,7 +213,9 @@ export const MuseDriver: ProviderDriver<
           }),
       ),
     );
-    const modelCatalog = snapshot.getSnapshot.pipe(Effect.map((current) => current.models));
+    const modelCatalog = snapshot.getSnapshot.pipe(
+      Effect.map((current) => applyCustomModels?.(current.models) ?? current.models),
+    );
     const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,

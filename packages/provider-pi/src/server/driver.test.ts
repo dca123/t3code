@@ -11,6 +11,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -120,17 +121,93 @@ const makePiSpawner = Effect.fnUntraced(function* (
   return { spawner, launches, pendingCommand };
 });
 
-const create = (config: Partial<PiSettings> = {}, enabled = true) =>
+const create = (config: Partial<PiSettings> = {}, enabled = true, agentDir = "/isolated-pi") =>
   PiDriver.create({
     instanceId: ProviderInstanceId.make("pi-workspace-test"),
     displayName: "My Pi",
     accentColor: "#abcdef",
-    environment: [{ name: "PI_CODING_AGENT_DIR", value: "/isolated-pi", sensitive: false }],
+    environment: [{ name: "PI_CODING_AGENT_DIR", value: agentDir, sensitive: false }],
     enabled,
     config: { ...PiDriver.defaultConfig(), binaryPath: "custom-pi", ...config },
   });
 
 it.layer(layerTest)("PiDriver workspace discovery", (it) => {
+  it.effect(
+    "ignores Pi's config rewrites but refreshes a linked store when its models change",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+        const agentDir = path.join(root, "agent");
+        yield* fs.makeDirectory(agentDir);
+        const store = path.join(agentDir, "models-store.json");
+        const events = yield* Queue.unbounded<FileSystem.WatchEvent>();
+        const configEvents = yield* Queue.unbounded<FileSystem.WatchEvent>();
+        const ready = yield* Deferred.make<void>();
+        let id = "original";
+        let checkedAt = 1;
+        let settings = { defaultProvider: "test", defaultModel: "original" };
+        const { spawner, launches } = yield* makePiSpawner({
+          get models() {
+            return [{ provider: "test", id }];
+          },
+        });
+        const instance = yield* create({}, true, agentDir).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...fs,
+              readDirectory: (dir) =>
+                dir === agentDir ? Effect.succeed(["models-store.json"]) : fs.readDirectory(dir),
+              readFileString: (file) => {
+                if (file === path.join(agentDir, "settings.json"))
+                  return Effect.sync(() => JSON.stringify(settings));
+                if (file === store)
+                  return Effect.sync(() =>
+                    JSON.stringify({ test: { checkedAt, models: [{ id }] } }),
+                  );
+                if (path.dirname(file) === agentDir) return Effect.succeed("{}");
+                return fs.readFileString(file);
+              },
+              realPath: (file) =>
+                Effect.succeed(file === store ? path.join(root, "target.json") : file),
+              watch: (dir, options) =>
+                Stream.suspend(() => {
+                  options?.onReady?.();
+                  if (dir !== root) return Stream.fromQueue(configEvents);
+                  Deferred.doneUnsafe(ready, Effect.void);
+                  return Stream.fromQueue(events);
+                }),
+            }),
+          ),
+        );
+        yield* instance.snapshot.refresh;
+        yield* Deferred.await(ready);
+        const before = launches.length;
+        const notify = Queue.offer(events, { _tag: "Update", path: "target.json" });
+        checkedAt++;
+        yield* notify;
+        yield* TestClock.adjust("1 second");
+        settings = { defaultModel: "original", defaultProvider: "test" };
+        yield* Queue.offerAll(configEvents, [
+          { _tag: "Update", path: "settings.json" },
+          { _tag: "Update", path: "models.json" },
+        ]);
+        yield* TestClock.adjust("1 second");
+        assert.equal(launches.length, before);
+        const changes = yield* Stream.toQueue(instance.snapshot.streamChanges, { capacity: 1 });
+        id = "added";
+        yield* notify;
+        yield* TestClock.adjust("1 second");
+        assert.include(
+          (yield* Queue.take(changes)).models.map((model) => model.slug),
+          "test/added",
+        );
+      }),
+  );
+
   it.effect("keeps each workspace's skills and commands separate from the machine catalog", () =>
     Effect.gen(function* () {
       const { spawner, launches } = yield* makePiSpawner();
@@ -194,8 +271,8 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
     }),
   );
 
-  it.effect.each([true])(
-    "limits discovered thinking defaults to the known active model, known=%s",
+  it.effect.each([true, false])(
+    "shares thinking defaults only between the active model and Pi default, known=%s",
     (known) =>
       Effect.gen(function* () {
         const { spawner } = yield* makePiSpawner({
@@ -204,7 +281,7 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
             ...(known ? { model: { provider: "test", id: "model" } } : {}),
           },
           models: [
-            { provider: "test", id: "model", reasoning: true },
+            { provider: "test", id: "model", name: "Test Model", reasoning: true },
             { provider: "other", id: "model", reasoning: true },
             { provider: "test", id: "other", reasoning: true },
           ],
@@ -214,6 +291,9 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
         );
         yield* instance.snapshot.refresh;
         const snapshot = yield* instance.snapshot.getSnapshot;
+        const alias = snapshot.models.find((model) => model.slug === "default");
+        if (known) assert.include(alias?.name, "Test Model");
+        else assert.equal(alias?.name, "Pi default");
         assert.deepEqual(
           snapshot.models.map((model) => [
             model.slug,

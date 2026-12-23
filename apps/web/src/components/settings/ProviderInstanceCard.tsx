@@ -22,6 +22,7 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import {
   isProviderDriverKind,
   resolveProviderInstanceEnabled,
+  type CustomModelChange,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
   type ProviderInstanceId,
@@ -34,14 +35,9 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 
-import {
-  type CustomModelDefinition,
-  readCustomModelEntries,
-  toCustomModelSetting,
-} from "@t3tools/shared/model";
+import { type CustomModelDefinition, readCustomModelEntries } from "@t3tools/shared/model";
 import { cn } from "../../lib/utils";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
-import { useStableCallback } from "../../hooks/useStableCallback";
 import { normalizeProviderAccentColor } from "../../providerInstances";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -73,12 +69,6 @@ import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayo
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { readCodexSetupMode } from "./CodexSetupSection.logic";
-import {
-  type CustomModelSave,
-  customModelsKey,
-  pendingCustomModelSaves,
-  settleCustomModelSave,
-} from "./customModelSaves.logic";
 import { getProviderRestartNotice } from "../ProviderUpdateLaunchNotification.logic";
 import {
   getProviderReinstallCommand,
@@ -191,18 +181,6 @@ function readConfigString(config: unknown, key: string): string | null {
   if (config === null || typeof config !== "object") return null;
   const value = (config as Record<string, unknown>)[key];
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-}
-
-/** Preserve explicit empty arrays/objects; clearing a custom list differs from selecting driver defaults. */
-function nextConfigBlobWithValue(
-  config: unknown,
-  key: string,
-  value: unknown,
-): Record<string, unknown> {
-  const base: Record<string, unknown> =
-    config !== null && typeof config === "object" ? { ...(config as Record<string, unknown>) } : {};
-  base[key] = value;
-  return base;
 }
 
 function deriveProviderModelsForDisplay(input: {
@@ -786,7 +764,7 @@ interface ProviderInstanceCardProps {
     next: ReadonlyArray<string>,
     affectedModels: ReadonlyArray<string>,
   ) => void;
-  readonly onFavoriteModelsChange: (next: ReadonlyArray<string>) => void;
+  readonly onCustomModelChange: (change: CustomModelChange) => Promise<boolean>;
   readonly onToggleFavorite: (model: string) => void;
   readonly onModelOrderChange: (next: ReadonlyArray<string>) => void;
   readonly onRunUpdate?: (() => void) | undefined;
@@ -809,33 +787,6 @@ const EMPTY_ACP_PROJECTS: NonNullable<ProviderInstanceCardProps["acpProjects"]> 
 const NO_SECRET_SOURCES: ReadonlyArray<SecretSource> = [];
 const NO_CUSTOM_MODELS: ReadonlyArray<CustomModelDefinition> = [];
 
-/**
- * Every custom model save writes the whole list, so the next edit starts from the last list sent
- * until the config stream echoes it, which can land before or after the save's reply.
- */
-function useCustomModelSaves(
-  stored: ReadonlyArray<CustomModelDefinition>,
-  save: (next: ReadonlyArray<CustomModelDefinition>) => Promise<boolean>,
-) {
-  const [saves, setSaves] = useState<ReadonlyArray<CustomModelSave>>([]);
-  const storedKey = customModelsKey(stored);
-  const [previousStoredKey, setPreviousStoredKey] = useState(storedKey);
-  if (previousStoredKey !== storedKey) {
-    setPreviousStoredKey(storedKey);
-    // Unchanged contents can match a queued restore, so only a stream change can be an echo.
-    setSaves((list) => pendingCustomModelSaves(list, storedKey));
-  }
-  const current = saves.at(-1)?.models ?? stored;
-  const update = useStableCallback(async (next: ReadonlyArray<CustomModelDefinition>) => {
-    const sent: CustomModelSave = { models: next, key: customModelsKey(next) };
-    setSaves((list) => [...list, sent]);
-    const saved = await save(next);
-    setSaves((list) => settleCustomModelSave(list, sent, saved));
-    return saved;
-  });
-  return [current, update] as const;
-}
-
 /** Unknown drivers stay read-only to preserve fork config. projectOverride switches affect only the
  * project, not instance.enabled. */
 export function ProviderInstanceCard({
@@ -857,7 +808,7 @@ export function ProviderInstanceCard({
   favoriteModels,
   modelOrder,
   onHiddenModelsChange,
-  onFavoriteModelsChange,
+  onCustomModelChange,
   onToggleFavorite,
   onModelOrderChange,
   onRunUpdate,
@@ -968,20 +919,10 @@ export function ProviderInstanceCard({
     instance.config !== null && typeof instance.config === "object"
       ? (instance.config as Record<string, unknown>).customModels
       : undefined;
-  const [customModels, updateCustomModels] = useCustomModelSaves(
+  const customModels =
     instance.driver === "antigravity"
       ? NO_CUSTOM_MODELS
-      : readCustomModelEntries(storedCustomModels),
-    (next) => {
-      const nextConfig = nextConfigBlobWithValue(
-        instance.config,
-        "customModels",
-        next.map(toCustomModelSetting),
-      );
-      const { config: _omit, ...rest } = instance;
-      return onUpdate({ ...rest, config: nextConfig } as ProviderInstanceConfig);
-    },
-  );
+      : readCustomModelEntries(storedCustomModels);
   const modelsForDisplay = deriveProviderModelsForDisplay({
     liveModels: liveProvider?.models,
     customModels,
@@ -1597,9 +1538,8 @@ export function ProviderInstanceCard({
               hiddenModels={hiddenModels}
               favoriteModels={favoriteModels}
               modelOrder={modelOrder}
-              onChange={updateCustomModels}
+              onChange={onCustomModelChange}
               onHiddenModelsChange={onHiddenModelsChange}
-              onFavoriteModelsChange={onFavoriteModelsChange}
               onToggleFavorite={onToggleFavorite}
               onModelOrderChange={onModelOrderChange}
             />

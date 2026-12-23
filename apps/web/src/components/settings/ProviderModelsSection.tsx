@@ -2,6 +2,8 @@ import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, StarIcon, XIcon } fro
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { memo, useEffect, useId, useRef, useState } from "react";
 import {
+  MAX_CUSTOM_MODEL_LENGTH,
+  type CustomModelChange,
   ProviderDriverKind,
   type ProviderInstanceId,
   type ServerProviderModel,
@@ -18,7 +20,6 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { sortModelsForProviderInstance } from "../../modelOrdering";
-import { MAX_CUSTOM_MODEL_LENGTH } from "../../modelSelection";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
@@ -118,12 +119,11 @@ interface ProviderModelsSectionProps {
   readonly favoriteModels: ReadonlyArray<string>;
   readonly modelOrder: ReadonlyArray<string>;
   /** Resolves true once the custom models are saved. */
-  readonly onChange: (next: ReadonlyArray<CustomModelDefinition>) => Promise<boolean>;
+  readonly onChange: (change: CustomModelChange) => Promise<boolean>;
   readonly onHiddenModelsChange: (
     next: ReadonlyArray<string>,
     affectedModels: ReadonlyArray<string>,
   ) => void;
-  readonly onFavoriteModelsChange: (next: ReadonlyArray<string>) => void;
   readonly onToggleFavorite: (model: string) => void;
   readonly onModelOrderChange: (next: ReadonlyArray<string>) => void;
 }
@@ -140,7 +140,6 @@ export function ProviderModelsSection({
   modelOrder,
   onChange,
   onHiddenModelsChange,
-  onFavoriteModelsChange,
   onToggleFavorite,
   onModelOrderChange,
 }: ProviderModelsSectionProps) {
@@ -237,10 +236,7 @@ export function ProviderModelsSection({
     addAttemptRef.current += 1;
     const attempt = addAttemptRef.current;
     setIsSaving(true);
-    const saved = await onChange([
-      ...customModels,
-      { slug: normalized, name: normalized, capabilities: null },
-    ]);
+    const saved = await onChange({ action: "addCustom", models: [normalized] });
     setIsSaving(false);
     // Cancel bumps the attempt, so a late save cannot close the draft opened after it.
     if (!saved || attempt !== addAttemptRef.current) return;
@@ -264,18 +260,21 @@ export function ProviderModelsSection({
       editAttemptRef.current += 1;
       setEditingSlug(null);
     }
-    void onChange(customModels.filter((entry) => entry.slug !== slug));
-    onModelOrderChange(modelOrder.filter((model) => model !== slug));
-    onFavoriteModelsChange(favoriteModels.filter((model) => model !== slug));
+    void onChange({ action: "removeCustom", models: [slug] });
     setError(null);
   };
 
   const handleSaveEdit = async (next: CustomModelDefinition) => {
     if (!canManageCustomModels) return;
     const attempt = ++editAttemptRef.current;
-    const saved = await onChange(
-      customModels.map((entry) => (entry.slug === next.slug ? next : entry)),
-    );
+    const saved = await onChange({
+      action: "editCustom",
+      entry: {
+        slug: next.slug,
+        name: next.name,
+        ...(next.capabilities && { capabilities: next.capabilities }),
+      },
+    });
     if (saved && attempt === editAttemptRef.current) setEditingSlug(null);
   };
 

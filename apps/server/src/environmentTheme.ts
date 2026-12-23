@@ -41,7 +41,7 @@ import { lock } from "proper-lockfile";
 
 import * as ServerConfig from "./config.ts";
 import * as ServerSettings from "./serverSettings.ts";
-import { watchDirectoryPath } from "./watchDirectoryReplacements.ts";
+import { watchDirectoryPath } from "@t3tools/shared/watchDirectoryReplacements";
 
 const decodeEnvironmentThemeFileJsonExit = Schema.decodeUnknownExit(
   Schema.fromJsonString(EnvironmentThemeFile),

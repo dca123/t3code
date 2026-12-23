@@ -4,9 +4,11 @@ import {
   ExecutionEnvironmentDescriptor,
   HostPressureLevel,
   McpServerName,
+  ModelPreferenceChange,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   ProjectId,
+  ProviderInstanceId,
   ServerSettings,
   SecretRef,
   ServerSettingsPatch,
@@ -17,9 +19,12 @@ import { Tool, Toolkit } from "effect/ai";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -98,6 +103,37 @@ const EnvironmentPreferencesTool = Tool.make("t3_environment_preferences_update"
   }),
   success: Schema.Struct(PreferenceFields),
 }).annotate(Tool.Destructive, true);
+const modelTarget = {
+  environmentId: OrchestratorMcpEnvironmentTarget,
+  providerInstanceId: ProviderInstanceId,
+};
+const modelPreferences = {
+  ...shared,
+  dependencies: [...shared.dependencies, ProviderRegistry.ProviderRegistry, Project.ProjectService],
+  success: Schema.Struct({
+    providerInstanceId: ProviderInstanceId,
+    favorites: Schema.Array(Schema.String),
+    hiddenModels: Schema.Array(Schema.String),
+    modelOrder: Schema.Array(Schema.String),
+    customModels: Schema.Array(Schema.String),
+  }),
+};
+const ModelPreferencesReadTool = Tool.make("t3_model_preferences_read", {
+  ...modelPreferences,
+  description:
+    "Read saved favorites, hidden IDs, order and custom model IDs for one provider instance. Use orchestrator_capabilities for the visible catalog.",
+  parameters: Schema.Struct(modelTarget),
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false);
+const ModelPreferencesUpdateTool = Tool.make("t3_model_preferences_update", {
+  ...modelPreferences,
+
+  description:
+    "Favorite or unfavorite models, hide or restore built-ins, addCustom or removeCustom by slug, or reorder one provider's model picker across the environment. Use exact IDs from orchestrator_capabilities or t3_model_preferences_read. reorder replaces the preferred order within groups (unlisted models follow; [] resets). Full access required.",
+  parameters: Schema.Struct({ ...modelTarget, ...ModelPreferenceChange.fields }),
+}).annotate(Tool.Destructive, true);
+
 // A secret is never a plain value: settings.json holds plain values as written.
 const McpValueRead = Schema.Union([Schema.String, Schema.Struct({ stored: Schema.Boolean })]);
 const McpValueWrite = Schema.Union([
@@ -155,6 +191,8 @@ const McpServerUpdateTool = Tool.make("t3_mcp_server_update", {
 export const EnvironmentToolkit = Toolkit.make(
   EnvironmentReadTool,
   EnvironmentPreferencesTool,
+  ModelPreferencesReadTool,
+  ModelPreferencesUpdateTool,
   McpServersReadTool,
   McpServerUpdateTool,
 );

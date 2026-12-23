@@ -10,6 +10,8 @@ import {
   type DesktopUpdateChannel,
   type EnvironmentId,
   type ProjectId,
+  ModelPreferenceError,
+  defaultInstanceIdForDriver,
   SERVER_SETTINGS_DEFAULTS_DIGEST,
   type ServerConfig,
   type ServerFeatureFlags,
@@ -31,6 +33,9 @@ import {
   KEYBINDINGS_DEFAULTS_DIGEST,
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
+import { changeCustomModels } from "@t3tools/shared/model";
+import { removeModelPreferencesPatch } from "@t3tools/shared/serverSettings";
+import * as Predicate from "effect/Predicate";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -1442,12 +1447,63 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly environmentId: EnvironmentId;
     readonly input: EnvironmentRpcInput<typeof WS_METHODS.subscribeServerLifecycle>;
   }) => legacyThreadMigrationFamily(target.environmentId);
+  const settingsRequest = Effect.fnUntraced(function* (
+    input: EnvironmentRpcInput<typeof WS_METHODS.serverUpdateSettings>,
+    registry: AtomRegistry.AtomRegistry,
+    environmentId: EnvironmentId,
+  ) {
+    const mutation = input.providerInstanceMutation;
+    if (!mutation || mutation.operation === "create" || mutation.operation === "remove")
+      return input;
+    const config = registry.get(configValueAtom(environmentId));
+    const targeted = config?.environment.capabilities.customModelMutations === true;
+    if (mutation.operation === "upsert") {
+      const { instance } = mutation;
+      if (
+        !targeted ||
+        !Predicate.isObject(instance.config) ||
+        !Object.hasOwn(instance.config, "customModels")
+      )
+        return input;
+      const { customModels: _stale, ...rest } = instance.config;
+      return {
+        ...input,
+        providerInstanceMutation: { ...mutation, instance: { ...instance, config: rest } },
+      };
+    }
+    if (targeted) return input;
+    // A queued edit may predate the previous save. Older servers need a fresh whole instance.
+    const { instanceId, change } = mutation;
+    const provider = config?.providers.find((candidate) => candidate.instanceId === instanceId);
+    if (!provider) return yield* new ModelPreferenceError({ reason: "stale" });
+    const settings = yield* requestGuarded(WS_METHODS.serverGetSettings, {});
+    const instance = settings.providerInstances[instanceId];
+    if (
+      instance
+        ? instance.driver !== provider.driver
+        : instanceId !== defaultInstanceIdForDriver(provider.driver)
+    )
+      return yield* new ModelPreferenceError({ reason: "stale" });
+    const next = yield* changeCustomModels(instance ?? { driver: provider.driver }, change);
+    return {
+      ...input,
+      ...(change.action === "removeCustom" &&
+        next !== instance && {
+          patch: {
+            ...input.patch,
+            ...removeModelPreferencesPatch(settings, provider, change.models),
+          },
+        }),
+      providerInstanceMutation: { operation: "upsert" as const, instanceId, instance: next },
+    };
+  });
   const updateSettings = createEnvironmentRpcCommand(runtime, {
     label: "environment-data:server:update-settings",
     tag: WS_METHODS.serverUpdateSettings,
     scheduler: configScheduler,
     concurrency: configConcurrency,
-    execute: Effect.fnUntraced(function* (input) {
+    execute: Effect.fnUntraced(function* (request, registry, environmentId) {
+      const input = yield* settingsRequest(request, registry, environmentId);
       const { sparseSettings } = yield* configSubscription;
       const requestSparse = input.sparseResult ?? (sparseSettings === true ? true : undefined);
       return yield* requestGuarded(

@@ -451,6 +451,7 @@ function makeMutableServerSettingsService(
           yield* PubSub.publish(changes, next);
           return next;
         }),
+      updateModelPreferences: () => Effect.die("Unexpected model preference update"),
       updateProviderInstance: (mutation, patch = {}) =>
         Effect.gen(function* () {
           const current = yield* Ref.get(settingsRef);
@@ -1470,6 +1471,24 @@ it.layer(
             [defaultModel, customModel, currentModel, removedModel],
           );
         }
+      });
+
+      it("drops thinking options when Pi switches its default to a model without them", () => {
+        const thinking = selectDescriptor("thinking", "Thinking", [{ id: "high", label: "High" }]);
+        const previous = {
+          ...cachedProvider,
+          models: [{ ...defaultModel, capabilities: { optionDescriptors: [thinking] } }],
+        };
+        const plain = {
+          ...defaultModel,
+          name: "Plain (Pi default)",
+          capabilities: { optionDescriptors: [] },
+        };
+        const next = ProviderRegistry.mergeProviderSnapshot(previous, {
+          ...cachedProvider,
+          models: [plain],
+        });
+        assert.deepStrictEqual(next.models, [plain]);
       });
     });
 

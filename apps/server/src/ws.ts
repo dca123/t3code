@@ -124,6 +124,7 @@ import {
   type ServerTelemetryStatus,
   type ServerLifecycleStreamEvent,
   type ServerProvider,
+  ModelPreferenceError,
   type ServerSettings as ContractServerSettings,
   compactProviderModelCapabilities,
   diffServerSettingsWire,
@@ -256,6 +257,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
 import * as ServerSettings from "./serverSettings.ts";
+import { resolveProviderMutation } from "./provider/updateModelPreferences.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
@@ -2518,7 +2520,7 @@ export const layerServerConfigWsRpc = (options: {
           /* Request instrumentation already owns the span; keep this helper in that context. */
           Effect.fnUntraced(function* ({
             patch,
-            providerInstanceMutation,
+            providerInstanceMutation: submittedMutation,
             sparseResult,
             settingsDefaultsDigest,
           }) {
@@ -2528,9 +2530,24 @@ export const layerServerConfigWsRpc = (options: {
                 )
               : undefined;
             const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
-            const settings = yield* providerInstanceMutation === undefined
-              ? serverSettings.updateSettings(nextPatch)
-              : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
+            const providerInstanceMutation = yield* resolveProviderMutation(
+              submittedMutation,
+              settingsClient,
+            ).pipe(Effect.provideService(ServerSettings.ServerSettingsService, serverSettings));
+            let settings: ContractServerSettings;
+            if (providerInstanceMutation?.operation === "customModels") {
+              const { instanceId, change } = providerInstanceMutation;
+              const provider = (yield* providerRegistry.getProviders).find(
+                (entry) => entry.instanceId === instanceId,
+              );
+              if (!provider || Object.keys(nextPatch).length !== 0)
+                return yield* new ModelPreferenceError({ reason: "stale" });
+              settings = yield* serverSettings.updateModelPreferences(provider, change);
+            } else {
+              settings = yield* providerInstanceMutation === undefined
+                ? serverSettings.updateSettings(nextPatch)
+                : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
+            }
             const redacted = ServerSettings.redactServerSettingsForClient(settings, settingsClient);
             return sparseResult === true &&
               settingsDefaultsDigest === SERVER_SETTINGS_DEFAULTS_DIGEST

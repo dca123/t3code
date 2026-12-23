@@ -109,7 +109,11 @@ import {
   PI_T3_PREPARED_COMPACTION_COMMAND,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
-import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
+import {
+  PI_STANDARD_SERVICE_TIER,
+  piDefaultModel,
+  piModelCapabilities,
+} from "./modelCapabilities.ts";
 
 export const PI_PROVIDER = ProviderDriverKind.make("pi");
 const PI_DRIVER_KIND = PI_PROVIDER;
@@ -4111,8 +4115,26 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             const stateModel = recordField(stateData, "model");
             const provider = recordString(stateModel, "provider");
             const modelId = recordString(stateModel, "id");
-            if (provider !== undefined && modelId !== undefined) {
+            if (provider === undefined || modelId === undefined) {
+              sessionEntity = { ...sessionEntity, defaultModel: piDefaultModel(undefined) };
+            } else {
               baselineModel = { provider, modelId };
+              const model =
+                discoveredModels?.find(
+                  (candidate) =>
+                    recordString(candidate, "provider") === provider &&
+                    recordString(candidate, "id") === modelId,
+                ) ?? stateModel;
+              sessionEntity = {
+                ...sessionEntity,
+                defaultModel: piDefaultModel({
+                  name: recordString(model, "name") ?? `${provider}/${modelId}`,
+                  capabilities: piModelCapabilities(
+                    model,
+                    recordString(stateData, "thinkingLevel"),
+                  ),
+                }),
+              };
             }
           }
           if (baselineThinking === null && appliedThinking === null) {

@@ -1,10 +1,17 @@
-// User-wide ~/.pi/agent state makes continuation identity use default instance grouping.
+// oxlint-disable effecttsgo/node-builtin-import -- Fingerprints avoid retaining Pi credentials between probes.
+import * as NodeCrypto from "node:crypto";
 import { ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
+import { stableStringify } from "@t3tools/shared/relaySigning";
+import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import { PiSettings } from "../settings.ts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -15,10 +22,13 @@ import {
   makeLazyProviderTextGeneration,
 } from "@t3tools/provider-core/server/lazyAdapter";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
-import { piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
+import { piHome, resolvePiAgentDir, piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
 import { PiMaintenanceResolver } from "./maintenance.ts";
 import type { PiAdapterDriverEnv } from "./adapter.ts";
 import { PiProviderCapabilities } from "./capabilities.ts";
+import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
+import { watchDirectoryPath } from "@t3tools/shared/watchDirectoryReplacements";
+import { EMPTY_PI_MODEL_CAPABILITIES } from "./modelCapabilities.ts";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialPiProviderSnapshot,
@@ -47,6 +57,150 @@ import {
 } from "@t3tools/provider-core/server/snapshotSettings";
 
 const decodePiSettings = Schema.decodeSync(PiSettings);
+
+const modelCache = Schema.Struct({
+  models: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.optionalKey(Schema.String),
+      reasoning: Schema.optionalKey(Schema.Boolean),
+      thinkingLevelMap: Schema.optionalKey(Schema.Unknown),
+      serviceTiers: Schema.optionalKey(Schema.Unknown),
+    }),
+  ),
+});
+const decodeModelCache = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      ...modelCache.fields,
+      fastModelIds: Schema.optionalKey(Schema.Array(Schema.String)),
+      fastMode: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
+);
+const decodeConfig = Schema.decodeUnknownEffect(fromLenientJson(Schema.Unknown));
+const decodeModelsStore = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Record(Schema.String, modelCache)),
+);
+
+const piCatalogChanges = Effect.fnUntraced(function* (environment: NodeJS.ProcessEnv) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const home = piHome(environment, yield* HostProcess.HomeDirectory, yield* HostProcess.Platform);
+  const agentDir = resolvePiAgentDir(environment, home, path);
+  const files = ["models.json", "models-store.json", "settings.json"].map((name) =>
+    path.join(agentDir, name),
+  );
+  // Probes can rewrite their inputs, including cache timestamps, on every launch.
+  const inventories = new Map<string, string>();
+  const catalogFiles = Effect.gen(function* () {
+    const entries = yield* fs.readDirectory(agentDir).pipe(Effect.orElseSucceed(() => []));
+    const candidates = new Set([...files, ...inventories.keys()]);
+    for (const name of entries) {
+      if (name.endsWith("-models.json")) candidates.add(path.join(agentDir, name));
+    }
+    return candidates;
+  });
+  const isCatalog = (file: string) => files.includes(file) || file.endsWith("-models.json");
+  const catalogChanged = Effect.fnUntraced(function* (file: string) {
+    const store = path.basename(file) === "models-store.json";
+    const inventory = yield* fs.readFileString(file).pipe(
+      Effect.flatMap((contents) => {
+        const json = contents.trim();
+        if (store) return decodeModelsStore(json);
+        if (!file.endsWith("-models.json")) return decodeConfig(json);
+        return decodeModelCache(json).pipe(
+          Effect.map(({ models, fastModelIds, fastMode }) => ({
+            models: models.toSorted((a, b) => a.id.localeCompare(b.id)),
+            fastModelIds: fastModelIds?.toSorted(),
+            fastMode,
+          })),
+        );
+      }),
+      Effect.map((value) => {
+        const data =
+          path.basename(file) === "settings.json" ? stableStringify(value) : JSON.stringify(value);
+        // Pi creates an empty store on its first offline launch.
+        return store && data === "{}" ? null : NodeCrypto.hash("sha256", data);
+      }),
+      Effect.catchTags({
+        PlatformError: (error) =>
+          Effect.succeed(error.reason._tag === "NotFound" ? null : undefined),
+      }),
+      Effect.orElseSucceed(() => undefined),
+    );
+    if (inventory === null) return inventories.delete(file);
+    if (inventory === undefined || inventories.get(file) === inventory) return false;
+    inventories.set(file, inventory);
+    return true;
+  });
+
+  const watchFiles = (dir: string, matches: (file: string) => boolean) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const ready = yield* Deferred.make<void>();
+        const changes = fs
+          .watch(dir, { onReady: () => Deferred.doneUnsafe(ready, Exit.void) })
+          .pipe(
+            Stream.filter((event) => matches(path.resolve(dir, event.path))),
+            Stream.as(undefined),
+            Stream.ignore,
+          );
+        return Stream.merge(changes, Stream.fromEffect(Deferred.await(ready)), {
+          haltStrategy: "left",
+        });
+      }),
+    );
+  const linkedChanges = Stream.unwrap(
+    Effect.gen(function* () {
+      const directory = yield* fs.realPath(agentDir).pipe(Effect.orElseSucceed(() => agentDir));
+      const targets = new Set<string>();
+      for (const file of yield* catalogFiles) {
+        const target = yield* fs.realPath(file).pipe(
+          Effect.catch(() => resolveSymlinkTarget(path.join(directory, path.basename(file)))),
+          Effect.orElseSucceed(() => undefined),
+        );
+        if (target && target !== path.join(directory, path.basename(file))) targets.add(target);
+      }
+      const directories = new Set(Array.from(targets, (target) => path.dirname(target)));
+      return Stream.mergeAll(
+        Array.from(directories, (dir) =>
+          watchDirectoryPath(
+            dir,
+            watchFiles(dir, (file) => targets.has(file)),
+            Effect.succeed(false),
+          ),
+        ),
+        { concurrency: "unbounded" },
+      );
+    }),
+  );
+  const scanCatalog = Effect.gen(function* () {
+    const changed = yield* Effect.forEach(yield* catalogFiles, catalogChanged);
+    return changed.some(Boolean);
+  });
+  let first = yield* fs.exists(agentDir).pipe(Effect.orElseSucceed(() => false));
+  if (first) yield* scanCatalog;
+  const watchCatalog = Stream.suspend(() => {
+    let reattached = !first;
+    first = false;
+    return watchFiles(agentDir, isCatalog).pipe(
+      Stream.switchMap(() => Stream.make(undefined).pipe(Stream.concat(linkedChanges))),
+      // A write may be incomplete when the event arrives. Compare the whole burst, not its last file.
+      Stream.debounce("200 millis"),
+      Stream.filterEffect(() =>
+        scanCatalog.pipe(
+          Effect.map((changed) => {
+            const refresh = reattached || changed;
+            reattached = false;
+            return refresh;
+          }),
+        ),
+      ),
+    );
+  });
+  return watchDirectoryPath(agentDir, watchCatalog, Effect.succeed(false));
+});
 
 const DRIVER_KIND = ProviderDriverKind.make("pi");
 
@@ -80,6 +234,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
   metadata: {
     displayName: "Pi",
     supportsMultipleInstances: true,
+    liveCustomModelCapabilities: EMPTY_PI_MODEL_CAPABILITIES,
   },
   usage: piUsageReader,
   configSchema: PiSettings,
@@ -101,6 +256,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
     // Pi runs extensions' session_start in its cwd; the server's cwd is $HOME on packaged desktop.
     const probeCwd = pathService.join(host.paths.providerStatusCacheDir, "pi-status-probe");
     const processEnv = yield* mergeProviderInstanceEnvironment(environment);
+    // Pi stores sessions under the user's agent directory, not a provider instance.
     const continuationIdentity = defaultProviderContinuationIdentity({
       driverKind: DRIVER_KIND,
       instanceId,
@@ -200,6 +356,14 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
           }),
       ),
     );
+
+    if (enabled) {
+      yield* piCatalogChanges(processEnv).pipe(
+        Stream.unwrap,
+        Stream.runForEach(() => snapshot.refresh.pipe(Effect.ignoreCause({ log: true }))),
+        Effect.forkScoped,
+      );
+    }
 
     return {
       instanceId,

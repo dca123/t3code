@@ -534,6 +534,7 @@ export function applyServerSettingsPatch(
         hiddenModels: [],
         modelOrder: [],
       };
+      if (preferences.hiddenModels.includes(change.model) === change.hidden) continue;
       const hiddenModels = preferences.hiddenModels.filter((model) => model !== change.model);
       if (change.hidden) hiddenModels.push(change.model);
       updated[change.provider] = { ...preferences, hiddenModels };
@@ -845,6 +846,41 @@ export function modelFavoriteChanges(
     model,
     favorite,
   }));
+}
+
+export function removeModelPreferencesPatch(
+  settings: ServerSettings,
+  provider: ServerProvider,
+  models: readonly string[],
+): ServerSettingsPatch | undefined {
+  const { instanceId } = provider;
+  const removed = new Set(models);
+  // Removing a custom label leaves the underlying discovered model selectable.
+  for (const model of provider.models) if (!model.isCustom) removed.delete(model.slug);
+  const favorites = (settings.favorites ?? []).filter(
+    (entry) =>
+      entry.provider === instanceId && removed.has(resolveModelFavoriteSlug([provider], entry)),
+  );
+  const preferences = settings.providerModelPreferences?.[instanceId];
+  const hidden = preferences?.hiddenModels.filter((model) => removed.has(model)) ?? [];
+  const order = preferences?.modelOrder;
+  const reordered = order?.some((model) => removed.has(model));
+  if (!favorites.length && !hidden.length && !reordered) return undefined;
+  return {
+    ...(favorites.length > 0 && {
+      setModelFavorites: favorites.map((entry) => ({ ...entry, favorite: false })),
+    }),
+    ...(hidden.length > 0 && {
+      setModelsHidden: hidden.map((model) => ({ provider: instanceId, model, hidden: false })),
+    }),
+    ...(order &&
+      reordered && {
+        setProviderModelOrder: {
+          provider: instanceId,
+          modelOrder: order.filter((model) => !removed.has(model)),
+        },
+      }),
+  };
 }
 
 /** Empty legacy values do not claim ownership before another client can migrate its saved list. */

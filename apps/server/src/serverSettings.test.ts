@@ -262,6 +262,80 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     ),
   );
 
+  it.effect(
+    "keeps model edits across stale provider saves and never resurrects a removed model",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const instanceId = ProviderInstanceId.make("pi");
+        const driver = ProviderDriverKind.make("pi");
+        const provider = {
+          instanceId,
+          driver,
+          installed: true,
+          enabled: true,
+          status: "ready",
+          version: null,
+          checkedAt: "2026-09-13T00:00:00.000Z",
+          auth: { status: "authenticated" },
+          skills: [],
+          slashCommands: [],
+          models: [{ slug: "base", name: "Base", isCustom: false, capabilities: null }],
+        } as const;
+        const initial = { driver, config: { customModels: [{ slug: "base", name: "Label" }] } };
+        yield* service.updateProviderInstance({
+          operation: "create",
+          instanceId,
+          instance: initial,
+        });
+        const added = yield* service.updateModelPreferences(provider, {
+          action: "addCustom",
+          models: ["extra"],
+        });
+        yield* service.updateModelPreferences(provider, {
+          action: "favorite",
+          models: ["extra", "base"],
+        });
+        yield* service.updateProviderInstance({
+          operation: "upsert",
+          instanceId,
+          instance: { ...initial, displayName: "Work" },
+        });
+        const edited = yield* service.updateModelPreferences(provider, {
+          action: "editCustom",
+          entry: { slug: "extra", name: "Extra" },
+        });
+        assert.deepEqual(edited.providerInstances[instanceId], {
+          driver,
+          displayName: "Work",
+          config: {
+            customModels: [...initial.config.customModels, { slug: "extra", name: "Extra" }],
+          },
+        });
+        const remove = service.updateModelPreferences(provider, {
+          action: "removeCustom",
+          models: ["extra", "base"],
+        });
+        yield* remove;
+        const retried = yield* remove;
+        assert.deepEqual(retried.favorites, [{ provider: instanceId, model: "base" }]);
+        const saved = yield* service.updateProviderInstance({
+          operation: "upsert",
+          instanceId,
+          instance: added.providerInstances[instanceId]!,
+        });
+        assert.deepEqual(saved.providerInstances[instanceId]?.config, { customModels: [] });
+        assert.equal(
+          (yield* service
+            .updateModelPreferences(provider, {
+              action: "editCustom",
+              entry: { slug: "extra", name: "Back" },
+            })
+            .pipe(Effect.flip))._tag,
+          "ModelPreferenceError",
+        );
+      }).pipe(Effect.provide(layerServerSettings())),
+  );
   it.effect("migrates saved token delivery to paragraph buffering without resetting settings", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

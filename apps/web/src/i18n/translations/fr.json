@@ -4824,6 +4824,8 @@
   "d7ed4bbe19b84933": ["Modèle : ", ["name"]],
   "23272f8283b03525": "Rechercher des modèles...",
   "0b22b1c734847fe6": [["count", "plural", { "one": [["count"], " modèle"], "other": [["count"], " modèles"] }]],
+  "056a7d2d40da10d3": "Favoris uniquement",
+  "7aad45683a1c4096": "Aucun modèle favori",
   "a6979d1580d6e58e": "Recherche des modèles du projet...",
   "1c0ea80db888744e": "Aucun modèle trouvé",
   "1b4fa45dbaca4b1d": "Paramètres des fournisseurs",

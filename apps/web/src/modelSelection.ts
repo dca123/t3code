@@ -1,6 +1,7 @@
 import {
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
+  MAX_CUSTOM_MODEL_LENGTH,
   defaultInstanceIdForDriver,
   type ModelSelection,
   type ProjectId,
@@ -39,7 +40,6 @@ import {
 } from "./providerInstances";
 import { sortModelsForProviderInstance } from "./modelOrdering";
 
-export const MAX_CUSTOM_MODEL_LENGTH = 256;
 const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");
 
 // Legacy per-driver buckets would leak custom-instance models into stock instances.
@@ -105,16 +105,6 @@ function toAppModelOption(model: ServerProvider["models"][number]): AppModelOpti
   if (model.isDefault) option.isDefault = true;
   if (model.isLegacy) option.isLegacy = true;
   return option;
-}
-
-export function scopedComposerModelOptions(entry: ProviderInstanceEntry): AppModelOption[] | null {
-  const scope = entry.snapshot.composerModelIds;
-  if (scope === undefined) return null;
-  const models = new Map(entry.models.map((model) => [model.slug, model]));
-  return scope.flatMap((id) => {
-    const model = models.get(id);
-    return model ? [toAppModelOption(model)] : [];
-  });
 }
 
 function readInstanceModelPreferences(

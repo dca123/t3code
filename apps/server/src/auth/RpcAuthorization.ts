@@ -7,7 +7,7 @@ import {
   AssetCreateUrlInput,
   AuthAccessReadScope,
   ServerSettingsPatch,
-  ProviderInstanceMutation,
+  ProviderSettingsMutation,
   requiredScopesForServerSettingsPatch,
   requiredScopesForProjectMutation,
   ProjectMutation,
@@ -293,7 +293,7 @@ export const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
 
 const SettingsUpdate = Schema.Struct({
   patch: ServerSettingsPatch,
-  providerInstanceMutation: Schema.optionalKey(ProviderInstanceMutation),
+  providerInstanceMutation: Schema.optionalKey(ProviderSettingsMutation),
 });
 // Middleware receives the payload already decoded, so it is checked against the decoded shape.
 const decodeSettingsUpdate = Schema.decodeUnknownSync(Schema.toType(SettingsUpdate));

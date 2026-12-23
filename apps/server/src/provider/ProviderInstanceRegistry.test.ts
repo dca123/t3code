@@ -22,6 +22,9 @@ import {
 } from "@t3tools/contracts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import { CursorDriver, type CursorDriverEnv } from "@t3tools/provider-cursor/server";
+import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server/driver";
+import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server/driver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -440,6 +443,36 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
       } else yield* Fiber.interrupt(b);
       yield* Fiber.join(ended);
     }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect.each([PiDriver, CursorDriver, MuseDriver] as const)(
+    "publishes custom $driverKind models without retiring the adapter or retaining removed labels",
+    (driver) =>
+      Effect.gen(function* () {
+        const id = ProviderInstanceId.make(driver.driverKind);
+        const entry = { driver: driver.driverKind, enabled: false };
+        const { registry, mutator } = yield* makeProviderInstanceRegistry<
+          PiDriverEnv | CursorDriverEnv | MuseDriverEnv
+        >({
+          drivers: [driver],
+          configMap: { [id]: entry },
+        });
+        const instance = (yield* registry.getInstance(id))!;
+        const before = yield* instance.snapshot.getSnapshot;
+        const changes = yield* registry.subscribeChanges;
+        const customModels =
+          driver === PiDriver ? [{ slug: "default", name: "Renamed" }, "demo/new"] : ["demo/new"];
+        yield* mutator.reconcile({ [id]: { ...entry, config: { customModels } } });
+        yield* PubSub.take(changes);
+        expect(yield* registry.getInstance(id)).toBe(instance);
+        expect((yield* instance.snapshot.getSnapshot).models).toMatchObject([
+          ...(driver === PiDriver ? [{ slug: "default", name: "Renamed", isCustom: false }] : []),
+          { slug: "demo/new", isCustom: true },
+        ]);
+        yield* mutator.reconcile({ [id]: entry });
+        expect(yield* registry.getInstance(id)).toBe(instance);
+        expect((yield* instance.snapshot.getSnapshot).models).toEqual(before.models);
+      }).pipe(Effect.provide(layerTest)),
   );
 
   it.effect("retires the adapter only when a runtime setting changes", () =>

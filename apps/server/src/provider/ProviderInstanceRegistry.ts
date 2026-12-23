@@ -1,4 +1,5 @@
 import {
+  CustomModelSetting,
   PROVIDER_DISPLAY_NAMES,
   providerInstanceConfigEnabledFlag,
   ProviderInstanceId,
@@ -20,6 +21,7 @@ import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -28,6 +30,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import { providerModelsFromSettings } from "@t3tools/provider-core/server/snapshotProbe";
 
 import { buildUnavailableProviderSnapshot } from "./unavailableProviderSnapshot.ts";
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.ts";
@@ -74,30 +77,30 @@ interface RegistryState {
 const entryEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(a, b);
 
-const withoutPresentation = ({
-  displayName: _displayName,
-  accentColor: _accentColor,
-  usageAccess: _usageAccess,
-  ...runtime
-}: ProviderInstanceConfig) => runtime;
+const isCustomList = Schema.is(Schema.Array(CustomModelSetting));
 
-// Labels and the usage access grant must not stop the instance's sessions; drivers read the grant live.
-const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
-  Equal.equals(withoutPresentation(a), withoutPresentation(b));
+const runtimeConfig = (
+  {
+    displayName: _displayName,
+    accentColor: _accentColor,
+    usageAccess: _usageAccess,
+    ...runtime
+  }: ProviderInstanceConfig,
+  liveModels: boolean,
+) => {
+  if (!liveModels) return runtime;
+  const config = runtime.config === undefined ? {} : runtime.config;
+  if (!Predicate.isObject(config) || Array.isArray(config)) return runtime;
+  const { customModels, ...rest } = config;
+  if (customModels !== undefined && !isCustomList(customModels)) return runtime;
+  return { ...runtime, config: rest };
+};
 
 // Only a catalog edit can leave an old provider alive. Never delay a credential,
 // permission, executable, environment, disable or removal change.
 function catalogOnly(a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean {
-  const omitModels = (config: unknown) => {
-    // The first custom model turns an implicit default instance into an explicit config.
-    if (config == null) return {};
-    if (typeof config !== "object" || Array.isArray(config)) return config;
-    const { customModels: _models, ...rest } = config as Record<string, unknown>;
-    return rest;
-  };
   return (
-    a.usageAccess === b.usageAccess &&
-    runtimeEqual({ ...a, config: omitModels(a.config) }, { ...b, config: omitModels(b.config) })
+    a.usageAccess === b.usageAccess && Equal.equals(runtimeConfig(a, true), runtimeConfig(b, true))
   );
 }
 
@@ -107,11 +110,14 @@ const withLivePresentation = (
   instance: ProviderInstance,
   created: ProviderInstanceConfig,
   defaultSnapshotDisplayName: string | undefined,
+  currentEntry: () => ProviderInstanceConfig,
+  applyCustomModels: (models: ServerProvider["models"]) => ServerProvider["models"],
 ) => {
-  let current = created;
   const restamp = <S extends ServerProvider>(snapshot: S): S => {
+    const current = currentEntry();
     const next: { -readonly [K in keyof S]: S[K] } = {
       ...snapshot,
+      models: applyCustomModels(snapshot.models),
       investigatesCheckout: instance.investigatesCheckout === true,
     };
     for (const key of ["displayName", "accentColor"] as const) {
@@ -124,13 +130,13 @@ const withLivePresentation = (
     return next;
   };
   const { snapshot, snapshotForCwd } = instance;
-  const wrapped: ProviderInstance = {
+  return {
     ...instance,
     get displayName() {
-      return current.displayName;
+      return currentEntry().displayName;
     },
     get accentColor() {
-      return current.accentColor;
+      return currentEntry().accentColor;
     },
     snapshot: {
       ...snapshot,
@@ -141,11 +147,7 @@ const withLivePresentation = (
     ...(snapshotForCwd
       ? { snapshotForCwd: (cwd: string) => snapshotForCwd(cwd).pipe(Effect.map(restamp)) }
       : {}),
-  };
-  const setPresentation = (entry: ProviderInstanceConfig) => {
-    current = entry;
-  };
-  return { instance: wrapped, setPresentation };
+  } satisfies ProviderInstance;
 };
 
 const secretReferencesIn = (environment: ProviderInstanceEnvironment): Array<SecretReference> =>
@@ -361,7 +363,11 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
     };
   }
 
-  const typedConfig = decodeResult.success;
+  const liveModels = driver.metadata.liveCustomModelCapabilities;
+  // Keep the raw catalog free of overrides so removing a custom label restores the discovered name.
+  const typedConfig = liveModels
+    ? { ...decodeResult.success, customModels: [] }
+    : decodeResult.success;
   const enabled = resolveEntryEnabled(entry, typedConfig);
   if (deferSecrets && enabled && secretReferencesOf(driversById, entry).length > 0) {
     return {
@@ -400,7 +406,13 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
   }
 
   const childScope = yield* Scope.fork(parentScope);
-  let usageAccess = entry.usageAccess === "allowed";
+  let current = entry;
+  const applyCustomModels = (models: ServerProvider["models"]) => {
+    const { config } = current;
+    if (!liveModels || !Predicate.isObject(config) || !isCustomList(config.customModels))
+      return models;
+    return providerModelsFromSettings(models, config.customModels, liveModels);
+  };
 
   const createResult = yield* driver
     .create({
@@ -409,7 +421,8 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
       accentColor: entry.accentColor,
       environment: secrets.environment,
       enabled,
-      usageAccess: Effect.sync(() => usageAccess),
+      usageAccess: Effect.sync(() => current.usageAccess === "allowed"),
+      applyCustomModels,
       config:
         secrets.config.length === 0
           ? typedConfig
@@ -459,7 +472,7 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
         return Scope.close(childScope, Exit.void);
       }),
   );
-  const { instance, setPresentation } = withLivePresentation(
+  const instance = withLivePresentation(
     {
       ...created,
       orchestrationAdapter: {
@@ -482,10 +495,11 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
     },
     entry,
     driver.metadata.snapshotOmitsDisplayName ? undefined : driver.metadata.displayName,
+    () => current,
+    applyCustomModels,
   );
   const setLiveEntry = (next: ProviderInstanceConfig) => {
-    setPresentation(next);
-    usageAccess = next.usageAccess === "allowed";
+    current = next;
   };
   return {
     kind: "live" as const,
@@ -546,9 +560,15 @@ const makeReconcile = <R>(input: {
           continue;
         }
         const nextEntry = configMap[instanceId];
+        const liveModels =
+          driversById.get(live.entry.driver)?.metadata.liveCustomModelCapabilities !== undefined;
         if (
           rebuild.has(instanceId) ||
-          (nextEntry !== undefined && !runtimeEqual(live.entry, nextEntry))
+          (nextEntry !== undefined &&
+            !Equal.equals(
+              runtimeConfig(live.entry, liveModels),
+              runtimeConfig(nextEntry, liveModels),
+            ))
         ) {
           replacedIds.add(instanceId);
           if (nextEntry && !rebuild.has(instanceId) && catalogOnly(live.entry, nextEntry)) {

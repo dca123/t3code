@@ -4963,6 +4963,8 @@
   "d7ed4bbe19b84933": ["Modell: ", ["name"]],
   "23272f8283b03525": "Modelle durchsuchen...",
   "0b22b1c734847fe6": [["count", "plural", { "one": [["count"], " Modell"], "other": [["count"], " Modelle"] }]],
+  "056a7d2d40da10d3": "Nur Favoriten",
+  "7aad45683a1c4096": "Keine Lieblingsmodelle",
   "a6979d1580d6e58e": "Projektmodelle werden durchsucht...",
   "1c0ea80db888744e": "Keine Modelle gefunden",
   "1b4fa45dbaca4b1d": "Anbietereinstellungen",

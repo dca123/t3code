@@ -116,6 +116,8 @@ export const ModelCapabilityProfiles = Schema.Record(
 );
 export type ModelCapabilityProfiles = typeof ModelCapabilityProfiles.Type;
 
+export const MAX_CUSTOM_MODEL_LENGTH = 256;
+
 export const CustomModelEntry = Schema.Struct({
   slug: TrimmedNonEmptyString,
   name: Schema.optional(TrimmedNonEmptyString),

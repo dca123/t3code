@@ -7,8 +7,9 @@ import {
   AuthSettingsWriteScope,
   requiredScopesForServerSettingsPatch,
   type EnvironmentId,
-  type ProviderInstanceMutation,
+  type ProviderSettingsMutation,
   type ProviderInstanceId,
+  type ServerProvider,
   ServerSettings,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
@@ -35,7 +36,9 @@ import {
   themeAllowsSidebarArtwork,
 } from "~/themePalette";
 import {
+  modelFavoriteChanges,
   modelPreferencesMigrationPatch,
+  resolveModelFavoriteSlug,
   resolveModelPreferences,
 } from "@t3tools/shared/serverSettings";
 import * as Equal from "effect/Equal";
@@ -464,7 +467,10 @@ export function useUpdateEnvironmentModelPreferences(environmentId: EnvironmentI
 }
 
 /** Send the desired state so two clients adding a favorite do not cancel each other. */
-export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId | null) {
+export function useToggleEnvironmentModelFavorite(
+  environmentId: EnvironmentId | null,
+  catalog: ReadonlyArray<Pick<ServerProvider, "instanceId" | "models">>,
+) {
   const m = useMessages();
   const registry = use(RegistryContext);
   const pendingFavorites = useRef(
@@ -496,7 +502,11 @@ export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId |
     const previousFavorite =
       previous && (previous.pending || previous.settings.favorites === currentSettings.favorites)
         ? previous.favorite
-        : favorites.some((favorite) => favorite.provider === provider && favorite.model === model);
+        : favorites.some(
+            (favorite) =>
+              favorite.provider === provider &&
+              resolveModelFavoriteSlug(catalog, favorite) === model,
+          );
     const pending = {
       favorite: !previousFavorite,
       settings: currentSettings,
@@ -504,7 +514,12 @@ export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId |
     };
     pendingFavorites.current.set(key, pending);
     const result = await save({
-      setModelFavorites: [{ provider, model, favorite: pending.favorite }],
+      setModelFavorites: modelFavoriteChanges(
+        catalog,
+        favorites,
+        { provider, model },
+        pending.favorite,
+      ),
     });
     if (
       result &&
@@ -559,7 +574,7 @@ export function usePersistEnvironmentProviderInstanceMutation(environmentId: Env
   const mutateProviderInstance = useAtomCommand(serverEnvironment.mutateProviderInstance, {
     reportFailure: false,
   });
-  return (providerInstanceMutation: ProviderInstanceMutation, patch: ServerSettingsPatch = {}) =>
+  return (providerInstanceMutation: ProviderSettingsMutation, patch: ServerSettingsPatch = {}) =>
     mutateProviderInstance({
       environmentId,
       input: { patch, providerInstanceMutation },

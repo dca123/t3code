@@ -30,7 +30,7 @@ const CURSOR_PRESENTATION = {
   supportsConversationRollback: true,
   showInteractionModeToggle: true,
 } as const;
-const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
+export const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
 
