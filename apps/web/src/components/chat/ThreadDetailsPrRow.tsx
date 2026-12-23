@@ -2,6 +2,7 @@ import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-req
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../pullRequest/changeRequestTerm";
 import { T, useGT, useMessages, Var, select, plural, part as gtPart } from "gt-react";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { PullRequestChangeBreakdownRows } from "../pullRequest/PullRequestChangeBreakdownStat";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { preloadPullRequestDetailPanel } from "./rightPanelSurfacePreload";
@@ -48,9 +49,9 @@ import {
   describePullRequestChecks,
   isPullRequestConflicting,
   resolvePullRequestMergeMethod,
-  allowedPullRequestMergeMethods,
   resolveThreadPanelPullRequestAction,
 } from "../pullRequest/pullRequestDetail.logic";
+import { allowedPullRequestMergeMethods } from "@t3tools/client-runtime/pull-request-actions";
 import { PullRequestChecksPopover } from "../pullRequest/PullRequestChecksPopover";
 import { MergeQueueSettleHint } from "../pullRequest/PullRequestDetailActions";
 import {
@@ -86,6 +87,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { textDirection } from "~/textDirection";
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
@@ -124,6 +126,7 @@ export function ThreadDetailsPrRow({
   composerTarget?: ComposerThreadTarget | undefined;
 }) {
   const gt = useGT();
+  const formatCount = new Intl.NumberFormat(useFormattingLocale()).format;
   const m = useMessages();
   const { environmentId, threadId } = threadRef;
   const serverConfigs = useServerConfigs();
@@ -224,7 +227,7 @@ export function ThreadDetailsPrRow({
   const checksState = detail === null ? "none" : classifyPullRequestChecks(detail.checks);
   const checksRollup = detail === null ? null : pullRequestChecksState(detail.checks);
   const selectedMergeMethod = resolvePullRequestMergeMethod(
-    allowedPullRequestMergeMethods(detail),
+    detail ? allowedPullRequestMergeMethods(detail) : [],
     null,
     resolveProjectDefaultMergeMethod(),
     lastSelectedMergeMethod,
@@ -367,7 +370,12 @@ export function ThreadDetailsPrRow({
           label: (
             <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
               <div className="flex min-w-0 items-baseline gap-1.5 text-xs leading-none">
-                <span className="min-w-0 truncate font-medium text-foreground">{detail.title}</span>
+                <span
+                  className="min-w-0 truncate font-medium text-foreground"
+                  dir={textDirection(detail.title)}
+                >
+                  {detail.title}
+                </span>
                 <span className="shrink-0 text-muted-foreground">#{detail.number}</span>
               </div>
               <div className="grid gap-1.5 pl-0.5 text-xs text-muted-foreground">
@@ -382,7 +390,7 @@ export function ThreadDetailsPrRow({
                 </div>
                 <div className="flex min-w-0 items-center gap-2">
                   <GitBranchIcon className="size-3 shrink-0 stroke-muted-foreground" />
-                  <div className="min-w-0 truncate text-foreground/75">
+                  <div dir="ltr" className="min-w-0 truncate text-foreground/75">
                     {detail.baseBranch} ← {detail.headBranch}
                   </div>
                 </div>
@@ -421,11 +429,12 @@ export function ThreadDetailsPrRow({
                     {gt`${plural(
                       { count: detail.changedFiles },
                       {
-                        one: gtPart`${{ formatted: detail.changedFiles.toLocaleString() }} file`,
-                        other: gtPart`${{ formatted: detail.changedFiles.toLocaleString() }} files`,
+                        one: gtPart`${{ formatted: formatCount(detail.changedFiles) }} file`,
+                        other: gtPart`${{ formatted: formatCount(detail.changedFiles) }} files`,
                       },
                     )}`}
                     <PullRequestDiffStat
+                      formatCount={formatCount}
                       additions={detail.additions}
                       deletions={detail.deletions}
                     />
@@ -433,6 +442,7 @@ export function ThreadDetailsPrRow({
                 </div>
                 {reference !== null && (detail.additions > 0 || detail.deletions > 0) ? (
                   <PullRequestChangeBreakdownRows
+                    formatCount={formatCount}
                     environmentId={environmentId}
                     reference={reference}
                     className="pl-5 text-foreground/75"
@@ -583,9 +593,10 @@ export function ThreadDetailsPrRow({
         className={cn(
           "min-w-0 flex-1 text-left",
           wrap
-            ? "line-clamp-2 whitespace-normal leading-4.5"
+            ? "line-clamp-2 wrap-anywhere whitespace-normal leading-4.5"
             : cn("truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
         )}
+        dir={wrap ? textDirection(text) : undefined}
       >
         {text}
       </span>
@@ -620,7 +631,7 @@ export function ThreadDetailsPrRow({
       {detail !== null && (showChecks || trailingAction !== null || watching) ? (
         <div className="pb-1.5">
           {openRow(detail.title, "row", true)}
-          <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground">
+          <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground pointer-coarse:h-8">
             <span aria-hidden className="me-1 shrink-0 tabular-nums">
               #{number}
             </span>
@@ -629,7 +640,12 @@ export function ThreadDetailsPrRow({
                 checksState={checksRollup}
                 checks={detail.checks}
                 variant="count"
-                render={<ThreadDetailsControl part="meta" className="min-w-0 shrink" />}
+                render={
+                  <ThreadDetailsControl
+                    part="checks"
+                    tone={checksRollup === "failing" ? "destructive" : "default"}
+                  />
+                }
               />
             ) : null}
             {watchControl("icon")}

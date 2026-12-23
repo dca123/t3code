@@ -19,12 +19,18 @@ const decodeClock = Schema.decodeUnknownSync(OrchestratorMcpSaveScheduledTaskInp
 const decodeWebhook = Schema.decodeUnknownSync(OrchestratorMcpWakeOnWebhookInput);
 
 it("refuses model overrides on a bound destination", () => {
-  const destination = { type: "existing_thread", threadId: "thread", session: "continue" };
+  const destination = {
+    type: "existing_thread",
+    threadId: "thread",
+    session: "continue",
+  };
   const model = { instanceId: "codex", model: "gpt-6-luna" };
   expect(isDestination(destination)).toBe(true);
   expect(isDestination({ ...destination, modelSelection: model })).toBe(false);
   expect(() =>
-    decodeClock({ destination: { ...destination, target: { model: model.model } } }),
+    decodeClock({
+      destination: { ...destination, target: { model: model.model } },
+    }),
   ).toThrow();
 });
 
@@ -49,7 +55,11 @@ describe("ScheduledTaskSchedule", () => {
   });
 
   it("accepts a five-field cron expression with an IANA time zone", () => {
-    const schedule = { type: "cron", expression: "0 10 19 * *", timeZone: "Asia/Colombo" };
+    const schedule = {
+      type: "cron",
+      expression: "0 10 19 * *",
+      timeZone: "Asia/Colombo",
+    };
     expect(decodeUpsertSchedule(schedule)).toEqual(schedule);
     expect(decodeSchedule(schedule)).toEqual(schedule);
     for (const invalid of [
@@ -66,7 +76,10 @@ describe("ScheduledTaskSchedule", () => {
 
   it("accepts a one-time run only with an offset", () => {
     for (const runAt of ["2026-11-03T09:00Z", "2026-11-03T09:00:00.000-08:00"]) {
-      expect(decodeUpsertSchedule({ type: "once", runAt })).toEqual({ type: "once", runAt });
+      expect(decodeUpsertSchedule({ type: "once", runAt })).toEqual({
+        type: "once",
+        runAt,
+      });
     }
     for (const runAt of [
       "2026-11-03T09:00",
@@ -86,7 +99,53 @@ it.each(["literal", "{{body.bad", "{{unknown.field}}"])(
   (replayKey) => {
     expect(() => decodeUpsertSchedule({ type: "webhook", dedupe: { replayKey } })).toThrow();
     expect(() =>
-      decodeUpsertSchedule({ type: "webhook", dedupe: { coalesceKey: replayKey } }),
+      decodeUpsertSchedule({
+        type: "webhook",
+        dedupe: { coalesceKey: replayKey },
+      }),
     ).toThrow();
   },
 );
+
+describe("WebhookFilterPath", () => {
+  it.each(["body", "headers.x-event", "body.items[].name", "body.[].id"])(
+    "accepts valid filter path %s",
+    (path) => {
+      expect(
+        decodeUpsertSchedule({
+          type: "webhook",
+          filters: [{ path, op: "exists" }],
+        }),
+      ).toEqual({
+        type: "webhook",
+        filters: [{ path, op: "exists" }],
+      });
+    },
+  );
+
+  it.each(["body.", "body..action", "body.action.", "query.", "body.a. .b", "unknown.action"])(
+    "rejects invalid filter path %s on save",
+    (path) => {
+      expect(() =>
+        decodeUpsertSchedule({
+          type: "webhook",
+          filters: [{ path, op: "exists" }],
+        }),
+      ).toThrow();
+    },
+  );
+
+  it.each(["body..action", "body.action."])("keeps legacy filter path %s readable", (path) => {
+    expect(
+      decodeSchedule({
+        type: "webhook",
+        signature: null,
+        filters: [{ path, op: "exists" }],
+      }),
+    ).toEqual({
+      type: "webhook",
+      signature: null,
+      filters: [{ path, op: "exists" }],
+    });
+  });
+});

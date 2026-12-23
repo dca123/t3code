@@ -39,6 +39,7 @@ import {
 } from "../ui/combobox";
 import { ModelEsque } from "./providerIconUtils";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { registerModelPickerContent } from "../../modelPickerVisibility";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import {
@@ -275,6 +276,7 @@ function ModelPickerList({
   extraData: unknown;
   renderItem: (props: { item: string; index: number }) => ReactNode;
 }) {
+  const gt = useGT();
   const [showTopScrollFade, setShowTopScrollFade] = useState(false);
   const [showBottomScrollFade, setShowBottomScrollFade] = useState(false);
   const updateScrollFades = () => {
@@ -292,7 +294,7 @@ function ModelPickerList({
         itemKeys.length > 0 ? "flex-1" : "h-0",
       )}
     >
-      <ComboboxListVirtualized>
+      <ComboboxListVirtualized aria-label={gt`Models`}>
         <LegendList<string>
           ref={scrollRef}
           data={itemKeys}
@@ -322,15 +324,16 @@ function ModelPickerList({
 
 // Capture gives picker shortcuts priority over the composer.
 function WindowKeyDownListener({ onKeyDown }: { onKeyDown: (event: KeyboardEvent) => void }) {
+  const view = useOwnerWindow();
   const handleKeyDown = useEffectEvent(onKeyDown);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes a capture-phase window keydown listener for the picker's lifetime
   useEffect(() => {
     const listener = (event: KeyboardEvent) => handleKeyDown(event);
-    window.addEventListener("keydown", listener, true);
+    view.addEventListener("keydown", listener, true);
     return () => {
-      window.removeEventListener("keydown", listener, true);
+      view.removeEventListener("keydown", listener, true);
     };
-  }, []);
+  }, [view]);
   return null;
 }
 
@@ -377,8 +380,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   } = props;
   const [searchQuery, setSearchQuery] = useState("");
   const modelListRef = useRef<LegendListRef | null>(null);
+  const view = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this picker's mount to global keydown handlers
-  useLayoutEffect(() => registerModelPickerContent(), []);
+  useLayoutEffect(() => registerModelPickerContent(view.document), [view]);
   const highlightedModelKeyRef = useRef<string | null>(null);
   const { favorites, composerProviderInstances } = useEnvironmentModelPreferences(
     props.environmentId,
@@ -584,7 +588,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       event.repeat ||
       event.isComposing ||
       event.keyCode === 229 ||
-      isCommandPaletteOpen()
+      isCommandPaletteOpen(view)
     ) {
       return;
     }

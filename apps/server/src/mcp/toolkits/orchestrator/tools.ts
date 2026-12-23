@@ -178,7 +178,7 @@ const BackgroundWaitTool = Tool.make("t3_background_wait", {
 
 const ScheduleTaskTool = Tool.make("schedule_task", {
   description:
-    "Run a prompt at a clock time or on a recurring clock schedule. Specify `destination.type=new_thread` with `target` to choose the model and thinking, or `existing_thread` with `threadId=current` to continue here using this thread's model. `scheduledTaskId` updates only given fields; `enabled=false` pauses. Report the next run time without running the prompt now. For external requests, use `wake_on_webhook`.",
+    "Run a prompt at a clock time or on a recurring clock schedule. Specify `destination.type=new_thread` with `target` to choose the model and thinking, or `existing_thread` with `threadId=current` to continue here using this thread's model. A run waits for a busy turn; `sendMode=auto` steers a continued thread. `scheduledTaskId` updates only given fields; `enabled=false` pauses. Report the next run time without running the prompt now. For external requests, use `wake_on_webhook`.",
   parameters: OrchestratorMcpSaveScheduledTaskInput,
   success: OrchestratorMcpScheduleTaskResult,
   failure: OrchestratorMcpFailure,
@@ -218,7 +218,7 @@ const ListScheduledTasksTool = Tool.make("list_scheduled_tasks", {
 
 const DeleteScheduledTaskTool = Tool.make("delete_scheduled_task", {
   description:
-    "Delete one scheduled task by `scheduledTaskId`. It stops at once. To pause instead, pass `enabled=false` to its clock or webhook tool.",
+    "Delete a scheduled task now. To pause, pass `enabled=false` to its clock or webhook tool.",
   parameters: OrchestratorMcpDeleteScheduledTaskInput,
   success: OrchestratorMcpDeleteScheduledTaskResult,
   failure: OrchestratorMcpFailure,
@@ -259,7 +259,7 @@ const CreateThreadsTool = Tool.make("create_threads", {
 
 const ThreadListTool = Tool.make("t3_thread_list", {
   description:
-    "List threads newest first, in one project or with `allProjects`. Page with `cursor`.",
+    "Newest first by project or `allProjects`. `clientRequestId` finds your active launch (a miss may be in flight).",
   parameters: OrchestratorMcpThreadListInput,
   success: OrchestratorMcpThreadListResult,
   failure: OrchestratorMcpFailure,
@@ -305,7 +305,7 @@ const ThreadUpdateTool = Tool.make("t3_thread_update", {
 
 const ThreadSendTool = Tool.make("t3_thread_send", {
   description:
-    "Send a message to any thread. The target cannot run with broader modes than yours. `mode:'auto'` starts an idle thread, steers a running turn, or queues. `queue`: new turn. `steer`: mid-turn update. `restart`: interrupt and restart. A send to a finished child thread starts a fresh task and returns its `taskId`. In your reply, name it as its `link` verbatim.",
+    "Message a thread whose modes are within yours; if `readOnly`, message its parent. `mode:'auto'` starts an idle thread, steers a running turn, or queues. `queue`: new turn. `steer`: read between tool calls. `restart`: interrupt, restart. A send to a finished child thread starts a new task; returns its `taskId`. In your reply, name it as its `link` verbatim.",
   parameters: OrchestratorMcpThreadSendInput,
   success: OrchestratorMcpThreadSendResult,
   failure: OrchestratorMcpFailure,

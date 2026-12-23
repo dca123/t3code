@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
@@ -14,22 +15,26 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import {
   captureAssistantTextSelection,
   type AssistantCitationSourceAnchor,
   type AssistantMessageSourceAnchor,
 } from "~/lib/assistantTextSelection";
+import { isEditableFocused } from "~/lib/editableFocus";
 import {
   isSelectionRectVisible,
   observeSelectionActions,
   resolveSelectionToolbarMaxWidth,
   resolveSelectionToolbarPosition,
-  type SelectionActionPoint,
+  type SelectionPoint,
 } from "~/lib/selectionActions";
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { primaryServerKeybindingsAtom } from "~/state/server";
 import { Button } from "../ui/button";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
@@ -38,22 +43,26 @@ import { selectionCommentPaste, selectionInputIsEditable } from "./composerFocus
 
 type SelectionToolbarPlacement = Pick<
   Parameters<typeof resolveSelectionToolbarPosition>[0],
-  "bounds" | "selection" | "anchorLeft"
+  "bounds" | "selection" | "anchorLeft" | "release"
 >;
 type CitationAction = "comment" | "preset";
 
 export function AssistantSelectionToolbar({
   viewport,
+  isWorking,
   threadRef,
   onCite,
+  getShortcutContext,
 }: {
   viewport: HTMLElement | null;
+  isWorking: boolean;
   threadRef: ScopedThreadRef;
   onCite: (
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
     action: CitationAction,
   ) => boolean;
+  getShortcutContext?: ((target?: EventTarget | null) => ShortcutMatchContext) | undefined;
 }) {
   const [selection, setSelection] = useState<{
     citation: AssistantCitation;
@@ -61,27 +70,56 @@ export function AssistantSelectionToolbar({
     sourceAnchor: AssistantMessageSourceAnchor;
   } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const citeButtonRef = useRef<HTMLButtonElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
   const backgroundThread = use(BackgroundThreadContext);
   const hiddenThread = use(HiddenThreadContext);
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const view = useOwnerWindow();
   const portalContainer = usePortalContainer();
   const dismiss = () => {
     actionsRef.current?.cancel();
     setSelection(null);
   };
-  const cite = (action: CitationAction, comment?: string) => {
+  const cite = (action: CitationAction, comment?: string, clickedAt?: SelectionPoint) => {
     if (!selection || selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH)
       return false;
     const citation =
       comment === undefined ? selection.citation : { ...selection.citation, comment };
-    if (!onCite(citation, selection.sourceAnchor, action)) return false;
+    let { sourceAnchor } = selection;
+    if (clickedAt) {
+      const source = sourceAnchor.source.getBoundingClientRect();
+      sourceAnchor = {
+        ...sourceAnchor,
+        clickedAt: { x: clickedAt.x - source.left, y: clickedAt.y - source.top },
+      };
+    }
+    if (!onCite(citation, sourceAnchor, action)) return false;
     view.getSelection()?.removeAllRanges();
     dismiss();
     return true;
   };
   const onSelectionKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!toolbarRef.current || view.getSelection()?.isCollapsed !== false) return;
+    const toolbar = toolbarRef.current;
+    if (!toolbar || event.isComposing || event.defaultPrevented) return;
+    const citeButton = citeButtonRef.current;
+    if (citeButton && !citeButton.disabled) {
+      const context = getShortcutContext?.(event.target) ?? {
+        editableFocus: isEditableFocused(event.target),
+      };
+      if (
+        resolveShortcutCommand(event, keybindings, { context }) === "chat.citeSelection" &&
+        // Screen readers can select reply text while focus stays in the composer.
+        (!context.editableFocus ||
+          (viewport !== null && captureAssistantTextSelection(viewport, view.getSelection())))
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        citeButton.click();
+        return;
+      }
+    }
+    if (view.getSelection()?.isCollapsed !== false) return;
     const character = selectionCommentCharacter(event, selectionInputIsEditable(event));
     if (character !== null && cite("comment", character)) {
       event.preventDefault();
@@ -97,11 +135,16 @@ export function AssistantSelectionToolbar({
     }
   });
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the working row can move the selection without a scroll or selectionchange
+  useEffect(() => {
+    if (!isWorking && toolbarRef.current) actionsRef.current?.selectionChanged();
+  }, [isWorking]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to document selectionchange and keydown to track text selections in the viewport
   useEffect(() => {
     if (!viewport || hiddenThread) return;
     const clear = () => setSelection(null);
-    const update = (_pointer: SelectionActionPoint | null, extending: boolean) => {
+    const update = (release: SelectionPoint | null, extending: boolean) => {
       const nativeSelection = view.getSelection();
       const captured = captureAssistantTextSelection(viewport, nativeSelection);
       const messageId = captured?.source.dataset.assistantCitationSource;
@@ -175,8 +218,9 @@ export function AssistantSelectionToolbar({
             : {
                 bounds: viewportRect,
                 selection: rect,
-                // The message's own edge, so every selection in it shows the actions in one column.
+                // The message's own edge, so selections without a release point share one column.
                 anchorLeft: captured.source.getBoundingClientRect().left,
+                release,
               },
       }));
     };
@@ -229,6 +273,7 @@ export function AssistantSelectionToolbar({
   return (
     <AssistantSelectionActions
       toolbarRef={toolbarRef}
+      citeButtonRef={citeButtonRef}
       position={selection.placement}
       tooLong={selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH}
       onCite={cite}
@@ -240,6 +285,7 @@ export function AssistantSelectionToolbar({
 
 export function AssistantSelectionActions({
   toolbarRef,
+  citeButtonRef,
   position,
   tooLong,
   onCite,
@@ -247,9 +293,11 @@ export function AssistantSelectionActions({
   portal,
 }: {
   toolbarRef: RefObject<HTMLDivElement | null>;
-  position: SelectionActionPoint | SelectionToolbarPlacement;
+  /** Marks Comment as the target of the Cite Selection shortcut. */
+  citeButtonRef?: RefObject<HTMLButtonElement | null>;
+  position: SelectionPoint | SelectionToolbarPlacement;
   tooLong: boolean;
-  onCite: (action: CitationAction, comment?: string) => boolean;
+  onCite: (action: CitationAction, comment?: string, clickedAt?: SelectionPoint) => boolean;
   onDismiss: () => void;
   portal: HTMLElement;
 }) {
@@ -275,6 +323,14 @@ export function AssistantSelectionActions({
     toolbar.style.left = `${point.x}px`;
     toolbar.style.top = `${point.y}px`;
   });
+  // Keyboard activation reports detail 0. Keep the comment editor clear of a tapping finger.
+  const clickPoint = (event: MouseEvent<HTMLButtonElement>) =>
+    event.detail > 0 &&
+    !("pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "touch")
+      ? { x: event.clientX, y: event.clientY }
+      : undefined;
+  let citeAction: "enabled" | "disabled" | undefined;
+  if (citeButtonRef) citeAction = tooLong ? "disabled" : "enabled";
 
   return createPortal(
     <div
@@ -293,12 +349,14 @@ export function AssistantSelectionActions({
       }}
     >
       <Button
+        ref={citeButtonRef}
         type="button"
         size="xs"
         variant="ghost"
         aria-label={tooLong ? gt`Selection is too long to cite` : gt`Comment`}
         disabled={tooLong}
-        onClick={() => onCite("comment")}
+        data-assistant-cite-action={citeAction}
+        onClick={(event) => onCite("comment", undefined, clickPoint(event))}
       >
         {tooLong ? gt`Shorten selection` : <MessageSquareIcon aria-hidden="true" />}
       </Button>

@@ -64,9 +64,6 @@ export const disabledConnection: CallConnection = {
   report: () => Effect.void,
   readLog: () => Effect.succeed(null),
 };
-export const layerDisabled = Layer.succeed(ThreadVoiceCalls, {
-  connection: Effect.succeed(disabledConnection),
-});
 
 type LiveEvent = ReturnType<ReturnType<typeof liveConversation>["receive"]>;
 type Answer = {

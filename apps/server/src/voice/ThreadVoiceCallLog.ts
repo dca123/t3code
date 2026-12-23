@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
-import { scrubFeedback } from "../feedback/scrubFeedback.ts";
+import { scrubFeedback } from "@t3tools/shared/telemetryScrub";
 
 const maxLogBytes = 512 * 1024;
 const maxFrameBytes = 8 * 1024;

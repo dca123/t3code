@@ -16,6 +16,7 @@ test(
     });
     await t3.open(thread);
 
+    await screen.getByRole("button", "Toggle thread details panel", { exact: true }).tap();
     const lamp = screen.getByRole("switch", "Light mode");
     await lamp.waitFor();
     const schemes = () =>

@@ -36,6 +36,7 @@ const task: ScheduledTask = {
     threadId: ThreadId.make("older-thread"),
     session: "continue",
   },
+  sendMode: "queue",
   runtimeMode: "full-access",
   interactionMode: "default",
   createdBy: "user",
@@ -56,13 +57,17 @@ const threadFamilyRead = {
     {
       id: ThreadId.make("older-thread"),
       title: "Fix login bug",
-      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.5" },
+      modelSelection: {
+        instanceId: ProviderInstanceId.make("codex"),
+        model: "gpt-5.5",
+      },
     },
   ],
 };
 
 const state = vi.hoisted(() => ({
   connected: true,
+  pendingPhase: null as "connecting" | "connected" | null,
   tasksLoaded: true,
   remove: vi.fn(),
   tasks: [] as ScheduledTask[],
@@ -73,7 +78,10 @@ const state = vi.hoisted(() => ({
 }));
 const secondaryId = EnvironmentId.make("secondary");
 const permissions = new Map<string, Atom.Writable<boolean>>();
-type TaskList = { readonly tasks: ReadonlyArray<ScheduledTask>; readonly timeZone: string };
+type TaskList = {
+  readonly tasks: ReadonlyArray<ScheduledTask>;
+  readonly timeZone: string;
+};
 // The list each machine streams when several are in scope; unset machines are still loading.
 const taskLists = new Map<string, Atom.Writable<AsyncResult.AsyncResult<TaskList>>>();
 function taskList(id: string) {
@@ -86,6 +94,7 @@ function taskList(id: string) {
 
 function setup() {
   state.connected = true;
+  state.pendingPhase = null;
   state.tasksLoaded = true;
   state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
   state.tasks = [task];
@@ -114,9 +123,16 @@ function environment() {
     environmentId,
     label: "Laptop",
     entry: { target: { _tag: "PrimaryConnectionTarget" } },
-    connection: { phase: state.connected ? "connected" : "disconnected" },
+    connection: {
+      phase: state.pendingPhase ?? (state.connected ? "connected" : "disconnected"),
+    },
     serverConfig: state.connected
-      ? { environment: { platform: "linux", capabilities: { oneTimeSchedules: true } } }
+      ? {
+          environment: {
+            platform: "linux",
+            capabilities: { oneTimeSchedules: true },
+          },
+        }
       : null,
   };
 }
@@ -125,7 +141,12 @@ vi.mock(import("./SettingsScopeContext"), async (original) => {
   const scope = () => {
     const entry = environment();
     return {
-      scope: { kind: "all", label: "All", members: [], environmentIds: [environmentId] },
+      scope: {
+        kind: "all",
+        label: "All",
+        members: [],
+        environmentIds: [environmentId],
+      },
       environments: state.secondary ? [entry, secondaryEnvironment()] : [entry],
       connectedEnvironments: state.connected
         ? state.secondary
@@ -147,13 +168,13 @@ vi.mock(import("../../state/server"), async (original) => {
 
   return {
     ...actual,
+    providersIgnoringCheckedAtAtom: (() => state.providers) as never,
     serverEnvironment: {
       ...actual.serverEnvironment,
       deleteScheduledTask: {
         ...actual.serverEnvironment.deleteScheduledTask,
         run: state.remove,
       },
-      providersValueAtom: (() => state.providers) as never,
       scheduledTasksLive: (({ environmentId }: { environmentId: string }) =>
         taskList(environmentId)) as never,
       upsertScheduledTask: {
@@ -168,7 +189,10 @@ vi.mock(import("../../state/threads"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    threadFamilies: { ...actual.threadFamilies, familyAtom: (() => threadFamilyRead) as never },
+    threadFamilies: {
+      ...actual.threadFamilies,
+      familyAtom: (() => threadFamilyRead) as never,
+    },
   };
 });
 // Mirrors the real query: a null request (disconnected environment) has no data.
@@ -216,7 +240,10 @@ function setupEffortTask() {
       },
     },
   ];
-  state.settings = { ...DEFAULT_UNIFIED_SETTINGS, defaultModelSelection: selection };
+  state.settings = {
+    ...DEFAULT_UNIFIED_SETTINGS,
+    defaultModelSelection: selection,
+  };
   state.providers = Atom.make<ReadonlyArray<ServerProvider>>([
     {
       instanceId: selection.instanceId,
@@ -247,8 +274,18 @@ function setupEffortTask() {
             ],
           }),
         },
-        { slug: "plain", name: "Plain model", isCustom: false, capabilities: null },
-        { slug: "gpt-5.5", name: "Bound model", isCustom: false, capabilities: null },
+        {
+          slug: "plain",
+          name: "Plain model",
+          isCustom: false,
+          capabilities: null,
+        },
+        {
+          slug: "gpt-5.5",
+          name: "Bound model",
+          isCustom: false,
+          capabilities: null,
+        },
       ],
       skills: [],
       slashCommands: [],
@@ -312,7 +349,10 @@ describe("ScheduledTasksSettings", () => {
         expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
           environmentId,
           input: expect.objectContaining({
-            destination: expect.objectContaining({ type: "new_thread", modelSelection: selection }),
+            destination: expect.objectContaining({
+              type: "new_thread",
+              modelSelection: selection,
+            }),
           }),
         }),
       );
@@ -354,12 +394,36 @@ describe("ScheduledTasksSettings", () => {
         input: expect.objectContaining({
           destination: expect.objectContaining({
             type: "new_thread",
-            modelSelection: { instanceId: selection.instanceId, model: "plain" },
+            modelSelection: {
+              instanceId: selection.instanceId,
+              model: "plain",
+            },
           }),
         }),
       }),
     );
   });
+
+  it("shows loading instead of disconnected while a machine's config is pending", async () => {
+    setup();
+    state.connected = false;
+    await using screen = await render(<ScheduledTasksSettings />);
+    for (const phase of ["connecting", "connected"] as const) {
+      state.pendingPhase = phase;
+      await screen.rerender(<ScheduledTasksSettings key={phase} />);
+      await expect
+        .element(screen.getByRole("status", { name: "Loading scheduled tasks…" }))
+        .toBeVisible();
+      await expect.element(screen.getByText("Environment disconnected")).not.toBeInTheDocument();
+    }
+    state.secondary = true;
+    await screen.rerender(<ScheduledTasksSettings key="multi" />);
+    await expect.element(screen.getByText(/Not connected/)).not.toBeInTheDocument();
+    state.pendingPhase = null;
+    await screen.rerender(<ScheduledTasksSettings key="disconnected" />);
+    await expect.element(screen.getByText(/Not connected: Laptop/)).toBeVisible();
+  });
+
   it("creates on a permitted secondary and reacts to permission changes", async () => {
     setup();
     state.secondary = true;

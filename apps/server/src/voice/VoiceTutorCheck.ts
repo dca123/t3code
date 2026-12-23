@@ -76,7 +76,7 @@ const decodeVerdict = Schema.decodeUnknownOption(
 );
 const contradictionConfidence = 0.7;
 
-// @effect-diagnostics-next-line globalFetch:off - Keep the classifier key out of HTTP instrumentation.
+// oxlint-disable-next-line effecttsgo/global-fetch -- Keep the classifier key out of HTTP instrumentation.
 const requestVerdict = (init: RequestInit) => fetch("https://api.typesafe.ai/v1/systemone", init);
 
 /**

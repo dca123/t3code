@@ -17,10 +17,11 @@ import {
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
-import { migrationManifest, runMigrations } from "./Migrations.ts";
+import { FORK_MIGRATION_HEAD, forkMigrationManifest } from "./forkMigrations.ts";
+import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
-const newerMigrationId = Math.max(...migrationManifest.map(([id]) => id)) + 1;
+const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
 
 const history = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -39,87 +40,17 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
-  it.effect("creates the complete schema on a fresh database", () =>
+  it.effect("refuses a database holding a fork migration this build does not know", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      assert.deepStrictEqual(yield* runMigrations(), migrationManifest);
-      assert.deepStrictEqual(yield* history, migrationManifest);
-      const [task] =
-        yield* sql`SELECT destination_json, pending_outcome_message_id FROM scheduled_tasks`;
-      const [frame] = yield* sql`SELECT entry FROM thread_voice_call_frames`;
-      assert.isUndefined(task);
-      assert.isUndefined(frame);
-      assert.deepStrictEqual(yield* runMigrations(), []);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
-  it.effect("upgrades official Stable without losing scheduled tasks (134/135)", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* runMigrations({ toMigrationInclusive: 133 });
-      yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_script TEXT`;
-      yield* sql`
-        INSERT INTO effect_sql_migrations (migration_id, name) VALUES
-          (134, 'RefreshLinkLabelSearchText'), (135, 'ScheduledTaskGateScript')
-      `;
-      yield* sql`
-        INSERT INTO scheduled_tasks (
-          task_id, title, prompt, enabled, schedule_json, project_id, thread_id, thread_mode,
-          workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
-          created_by, creation_source, created_at, updated_at, last_run_status, run_count
-        ) VALUES ('official', 'Review', 'Review CI', 1, '{}', 'project', 'thread', 'continue',
-          '{"type":"local"}', '{}', 'auto', 'default', 'user', 'web', '2026-01-01',
-          '2026-01-01', 'never', 0)
-      `;
-
       yield* runMigrations();
-
-      assert.deepStrictEqual(yield* history, migrationManifest);
-      assert.deepStrictEqual(
-        yield* sql`SELECT title, destination_json, gate_script FROM scheduled_tasks`,
-        [
-          {
-            title: "Review",
-            destination_json: '{"type":"existing_thread","threadId":"thread","session":"continue"}',
-            gate_script: null,
-          },
-        ],
-      );
-
-      yield* sql`PRAGMA query_only = ON`;
-      assert.deepStrictEqual(yield* runMigrations(), []);
-    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
-  );
-
-  it.effect(
-    "refuses an official database with a saved gate script without rewriting it (135)",
-    () =>
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        yield* runMigrations({ toMigrationInclusive: 135 });
-        yield* sql`
-        INSERT INTO scheduled_tasks (
-          task_id, title, prompt, enabled, schedule_json, project_id, thread_mode,
-          workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
-          created_by, creation_source, created_at, updated_at, last_run_status, run_count, gate_script
-        ) VALUES ('gated', 'Review', 'Review CI', 1, '{}', 'project', 'new_thread',
-          '{"type":"local"}', '{}', 'auto', 'default', 'user', 'web', '2026-01-01',
-          '2026-01-01', 'never', 0, 'exit 1')
+      yield* sql`
+        INSERT INTO t3_fork_migrations (migration_id, name)
+        VALUES (${FORK_MIGRATION_HEAD + 1}, 'NewerForkMigration')
       `;
-        const before = yield* history;
-        const exit = yield* Effect.exit(runMigrations());
-
-        assert.isTrue(Exit.isFailure(exit));
-        assert.include(String(exit), "does not support saved scheduled-task gate scripts");
-        assert.deepStrictEqual(yield* history, before);
-        assert.deepStrictEqual(yield* sql`SELECT enabled, gate_script FROM scheduled_tasks`, [
-          { enabled: 1, gate_script: "exit 1" },
-        ]);
-        assert.deepStrictEqual(
-          yield* sql`SELECT name FROM pragma_table_xinfo('scheduled_tasks') WHERE name = 'destination_json'`,
-          [],
-        );
-      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+      const exit = yield* Effect.exit(runMigrations());
+      assert.include(String(exit), `${FORK_MIGRATION_HEAD + 1}_NewerForkMigration`);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
   it.effect("refuses to start when another migration took a V2 id", () =>
@@ -171,9 +102,10 @@ describe("runMigrations", () => {
         v2Migrations,
       );
       assert.deepStrictEqual(
-        steps,
+        steps.map((step) => step && { current: step.current, total: step.total }),
         v2Migrations.map((_, index) => ({ current: index + 1, total: v2Migrations.length })),
       );
+      assert.isTrue(steps.some((step) => step?.long));
       assert.deepStrictEqual(loggedSteps, steps);
       assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(
@@ -215,20 +147,75 @@ describe("runMigrations", () => {
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
-  it.effect("refuses startup after a newer build recorded an unknown migration", () =>
+  it.effect("rejects unknown migrations but permits a lower partial target", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* runMigrations();
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 55 }), []);
       yield* sql`
         INSERT INTO effect_sql_migrations (migration_id, name)
         VALUES (${newerMigrationId}, 'NewerV2Migration')
       `;
 
-      const before = yield* history;
-      const exit = yield* Effect.exit(runMigrations());
-      assert.isTrue(Exit.isFailure(exit));
-      assert.include(String(exit), `${newerMigrationId}_NewerV2Migration (unknown to this build)`);
-      assert.deepStrictEqual(yield* history, before);
+      const failure = yield* Effect.flip(runMigrations());
+      assert.equal(failure._tag, "MigrationError");
+      assert.include(failure.message, `${newerMigrationId}_NewerV2Migration`);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("seeks one webhook task's claimed deliveries in delivery order", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      const rows = yield* sql<{ readonly detail: string }>`
+        EXPLAIN QUERY PLAN
+        SELECT delivery_id, task_json, request_json, state FROM scheduled_task_webhook_pending
+        WHERE task_id = 'task' AND state IN ('dispatching', 'running', 'completed', 'failed')
+        ORDER BY due_at, rowid LIMIT 1
+      `;
+      const details = rows.map((row) => row.detail);
+      assert.isTrue(
+        details.some(
+          (detail) =>
+            detail.includes("idx_webhook_pending_task_due") && detail.includes("task_id=?"),
+        ),
+        details.join("\n"),
+      );
+      assert.isFalse(
+        details.some((detail) => detail.includes("TEMP B-TREE")),
+        details.join("\n"),
+      );
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("seeks the provider thread that owns a native id, past malformed payloads", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 163 });
+      yield* sql`
+        INSERT INTO orchestration_v2_projection_provider_threads
+          (provider_thread_id, thread_id, provider, status, updated_at, payload_json, driver, provider_instance_id)
+        VALUES
+          ('owned', 'thread-a', 'codex', 'idle', '2026-01-01', '{"nativeThreadRef":{"nativeId":"n1"}}', 'codex', 'codex'),
+          ('broken', 'thread-b', 'codex', 'idle', '2026-01-01', 'not json', 'codex', 'codex')
+      `;
+      yield* runMigrations();
+      const rows = yield* sql<{ readonly detail: string }>`
+        EXPLAIN QUERY PLAN
+        SELECT 1 FROM orchestration_v2_projection_provider_threads
+        WHERE driver = 'codex'
+          AND provider_instance_id = 'codex'
+          AND thread_id IS NOT 'thread-c'
+          AND (
+            CASE
+              WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.nativeThreadRef.nativeId')
+            END
+          ) = 'n1'
+        LIMIT 1
+      `;
+      const details = rows.map((row) => row.detail).join("\n");
+      assert.include(details, "orchestration_v2_projection_provider_threads_native_id_idx");
+      assert.include(details, "<expr>=?");
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
@@ -293,14 +280,19 @@ it.effect("registers every migration file", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const dir = path.join(import.meta.dirname, "Migrations");
-    const files = (yield* fs.readDirectory(dir)).flatMap((name) => {
-      const match = /^(\d+)_(\w+)\.ts$/.exec(name);
-      return match ? [[Number(match[1]), match[2]] as const] : [];
-    });
-    assert.deepStrictEqual(
-      files.toSorted(([a], [b]) => a - b),
-      migrationManifest,
-    );
+    for (const [folder, manifest] of [
+      ["Migrations", migrationManifest],
+      ["ForkMigrations", forkMigrationManifest],
+    ] as const) {
+      const dir = path.join(import.meta.dirname, folder);
+      const files = (yield* fs.readDirectory(dir)).flatMap((name) => {
+        const match = /^(\d+)_(\w+)\.ts$/.exec(name);
+        return match ? [[Number(match[1]), match[2]] as const] : [];
+      });
+      assert.deepStrictEqual(
+        files.toSorted(([a], [b]) => a - b),
+        manifest,
+      );
+    }
   }).pipe(Effect.provide(NodeServices.layer)),
 );

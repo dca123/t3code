@@ -4,10 +4,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { msg, useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { FolderXIcon } from "lucide-react";
 import { createContext, use, useState } from "react";
-import { m } from "../../i18n/messages";
 import { useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -107,7 +106,7 @@ export function missingWorktreeBanner(path: string): ComposerBannerStackItem {
     id: "missing-worktree",
     variant: "warning",
     icon: <FolderXIcon aria-hidden />,
-    title: m(msg`Worktree folder is missing`),
+    title: <T>Worktree folder is missing</T>,
     description: path,
     actions: <RecreateWorktreeButton path={path} />,
   };

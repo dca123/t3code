@@ -1,3 +1,4 @@
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import {
   EnvironmentId,
   ProviderDriverKind,
@@ -6,16 +7,19 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
+import { Atom } from "effect/reactivity";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
+import { OwnerWindowContext } from "../../lib/ownerWindow";
 import { act, render } from "../../../test/render";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
-import { useEnvironmentModelPreferences } from "../../hooks/useSettings";
+import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
+import { serverEnvironment } from "../../state/server";
+import { PortalContainerContext } from "../ui/portal-container";
 import { ProviderModelPicker } from "./ProviderModelPicker";
-
-vi.mock("../../hooks/useSettings", { spy: true });
 
 const instanceId = ProviderInstanceId.make("codex");
 const pi = ProviderInstanceId.make("pi");
@@ -158,94 +162,147 @@ it("uses the environment's composer order for equivalent Opus routes without ove
   ]);
   const pick = vi.fn();
   const picker = (environmentId: EnvironmentId) => (
-    <ProviderModelPicker
-      environmentId={environmentId}
-      activeInstanceId={instanceId}
-      model={codexModel.slug}
-      lockedProvider={null}
-      instanceEntries={entries}
-      modelOptionsByInstance={modelOptionsByInstance}
-      isComposerOwned
-      keybindings={compileResolvedKeybindingsConfig([
-        { key: "ctrl+1", command: "modelPicker.jump.1" },
-        { key: "ctrl+2", command: "modelPicker.jump.2" },
-      ])}
-      effortColumn={
-        <button type="button" data-effort-level aria-checked="true">
-          High
-        </button>
-      }
-      onInstanceModelChange={pick}
-    />
+    <AppAtomRegistryProvider>
+      <ProviderModelPicker
+        environmentId={environmentId}
+        activeInstanceId={instanceId}
+        model={codexModel.slug}
+        lockedProvider={null}
+        instanceEntries={entries}
+        modelOptionsByInstance={modelOptionsByInstance}
+        isComposerOwned
+        keybindings={compileResolvedKeybindingsConfig([
+          { key: "ctrl+1", command: "modelPicker.jump.1" },
+          { key: "ctrl+2", command: "modelPicker.jump.2" },
+        ])}
+        effortColumn={
+          <button type="button" data-effort-level aria-checked="true">
+            High
+          </button>
+        }
+        onInstanceModelChange={pick}
+      />
+    </AppAtomRegistryProvider>
   );
   const composerOrder = new Map([
     [work, [piT3]],
     [personal, [pi, antigravity]],
     [antigravityFirst, [antigravity, pi]],
   ]);
-  let favorites: ReturnType<typeof useEnvironmentModelPreferences>["favorites"] = [];
-  const preferences = vi.mocked(useEnvironmentModelPreferences);
-  preferences.mockImplementation((id) => ({
-    composerProviderInstances: id === null ? null : (composerOrder.get(id) ?? null),
-    favorites,
-    providerModelPreferences: {},
-  }));
-  try {
-    await using screen = await render(picker(work));
-    await page.getByRole("button", { name: codexModel.name }).click();
-    await expect
-      .element(page.getByRole("option", { name: piModel.name, exact: true }))
-      .toBeVisible();
-    await expect
-      .element(page.getByRole("option", { name: otherPiModel.name }))
-      .not.toBeInTheDocument();
-    await expect
-      .element(page.getByRole("option", { name: codexModel.name }))
-      .not.toBeInTheDocument();
-    await expect
-      .element(page.getByRole("option", { name: exactOpusModel.name, exact: true }))
-      .not.toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByRole("button", { name: codexModel.name })).toBeVisible();
+  const settingsAtoms = new Map(
+    [...composerOrder].map(([id, composerProviderInstances]) => [
+      id,
+      Atom.make<typeof DEFAULT_SERVER_SETTINGS | null>({
+        ...DEFAULT_SERVER_SETTINGS,
+        composerProviderInstances,
+      }),
+    ]),
+  );
+  const settingsValueAtom = serverEnvironment.settingsValueAtom;
+  using _settings = vi
+    .spyOn(serverEnvironment, "settingsValueAtom")
+    .mockImplementation((id) => settingsAtoms.get(id) ?? settingsValueAtom(id));
+  await using screen = await render(picker(work));
+  await page.getByRole("button", { name: codexModel.name }).click();
+  await expect.element(page.getByRole("option", { name: piModel.name, exact: true })).toBeVisible();
+  await expect
+    .element(page.getByRole("option", { name: otherPiModel.name }))
+    .not.toBeInTheDocument();
+  await expect.element(page.getByRole("option", { name: codexModel.name })).not.toBeInTheDocument();
+  await expect
+    .element(page.getByRole("option", { name: exactOpusModel.name, exact: true }))
+    .not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("button", { name: codexModel.name })).toBeVisible();
 
-    await screen.rerender(picker(personal));
-    await page.getByRole("button", { name: codexModel.name }).click();
-    const search = page.getByPlaceholder("Search models...");
-    const firstOption = page.getByRole("option").first();
-    const piRoute = "Claude Opus 5.5, Pi";
-    const antigravityRoute = "Claude Opus 5.5, Antigravity";
-    await search.fill("opus");
-    await expect
-      .element(page.getByRole("option", { name: antigravityRoute, exact: true }))
-      .toBeVisible();
-    await expect.element(firstOption).toHaveAccessibleName(piRoute);
-    await userEvent.keyboard("{Control>}1{/Control}");
-    expect(pick).toHaveBeenCalledExactlyOnceWith(pi, piModel.slug);
-    await expect.element(page.getByRole("button", { name: "High" })).toHaveFocus();
-    await userEvent.keyboard("{Control>}2{/Control}");
-    expect(pick).toHaveBeenLastCalledWith(antigravity, antigravityModel.slug);
+  await screen.rerender(picker(personal));
+  await page.getByRole("button", { name: codexModel.name }).click();
+  const search = page.getByPlaceholder("Search models...");
+  const firstOption = page.getByRole("option").first();
+  const piRoute = "Claude Opus 5.5, Pi";
+  const antigravityRoute = "Claude Opus 5.5, Antigravity";
+  await search.fill("opus");
+  await expect
+    .element(page.getByRole("option", { name: antigravityRoute, exact: true }))
+    .toBeVisible();
+  await expect.element(firstOption).toHaveAccessibleName(piRoute);
+  await userEvent.keyboard("{Control>}1{/Control}");
+  expect(pick).toHaveBeenCalledExactlyOnceWith(pi, piModel.slug);
+  await expect.element(page.getByRole("button", { name: "High" })).toHaveFocus();
+  await userEvent.keyboard("{Control>}2{/Control}");
+  expect(pick).toHaveBeenLastCalledWith(antigravity, antigravityModel.slug);
 
-    await search.fill("");
-    await expect.element(firstOption).toHaveAccessibleName(piRoute);
-    await expect
-      .element(page.getByRole("option", { name: exactOpusModel.name, exact: true }))
-      .toBeVisible();
-    await search.fill(exactOpusModel.name);
-    await expect.element(firstOption).toHaveAccessibleName(exactOpusModel.name);
-    await expect.element(page.getByRole("option", { name: piRoute, exact: true })).toBeVisible();
+  await search.fill("");
+  await expect.element(firstOption).toHaveAccessibleName(piRoute);
+  await expect
+    .element(page.getByRole("option", { name: exactOpusModel.name, exact: true }))
+    .toBeVisible();
+  await search.fill(exactOpusModel.name);
+  await expect.element(firstOption).toHaveAccessibleName(exactOpusModel.name);
+  await expect.element(page.getByRole("option", { name: piRoute, exact: true })).toBeVisible();
 
-    await screen.rerender(picker(antigravityFirst));
-    await search.fill("opus");
-    await expect.element(firstOption).toHaveAccessibleName(antigravityRoute);
-    await search.fill("");
-    await expect.element(firstOption).toHaveAccessibleName(antigravityRoute);
+  await screen.rerender(picker(antigravityFirst));
+  await search.fill("opus");
+  await expect.element(firstOption).toHaveAccessibleName(antigravityRoute);
+  await search.fill("");
+  await expect.element(firstOption).toHaveAccessibleName(antigravityRoute);
 
-    favorites = [{ provider: pi, model: piModel.slug }];
-    await screen.rerender(picker(antigravityFirst));
-    await expect.element(firstOption).toHaveAccessibleName(piRoute);
-    await search.fill(piModel.name);
-    await expect.element(firstOption).toHaveAccessibleName(piRoute);
-  } finally {
-    preferences.mockRestore();
-  }
+  const antigravityFirstSettings = settingsAtoms.get(antigravityFirst)!;
+  await act(() =>
+    appAtomRegistry.set(antigravityFirstSettings, {
+      ...appAtomRegistry.get(antigravityFirstSettings)!,
+      favorites: [{ provider: pi, model: piModel.slug }],
+    }),
+  );
+  await expect.element(firstOption).toHaveAccessibleName(piRoute);
+  await search.fill(piModel.name);
+  await expect.element(firstOption).toHaveAccessibleName(piRoute);
+});
+
+it("locks background scroll on the owning pop-out window instead of the main window", async () => {
+  const popout = window.open("about:blank", "", "popup,width=640,height=480");
+  if (popout === null) throw new Error("expected pop-out window to open");
+  using _popout = { [Symbol.dispose]: () => popout.close() };
+
+  await using _screen = await render(
+    createPortal(
+      <OwnerWindowContext value={popout}>
+        <PortalContainerContext value={popout.document.body}>
+          <Picker />
+        </PortalContainerContext>
+      </OwnerWindowContext>,
+      popout.document.body,
+    ),
+  );
+
+  const trigger = popout.document.querySelector<HTMLButtonElement>(
+    'button[aria-label="Choose model"]',
+  );
+  if (trigger === null) throw new Error("expected model picker trigger in pop-out");
+  await act(() => trigger.click());
+  const pickerContent = await vi.waitFor(() => {
+    const node = popout.document.querySelector<HTMLElement>("[data-model-picker-content]");
+    expect(node).not.toBeNull();
+    return node!;
+  });
+
+  const PopoutWheelEvent = (popout as typeof window).WheelEvent;
+  const wheel = (target: EventTarget, Wheel: typeof WheelEvent = PopoutWheelEvent) => {
+    const event = new Wheel("wheel", { bubbles: true, cancelable: true, deltaY: 120 });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  expect(wheel(popout.document.body)).toBe(true);
+  expect(popout.document.body.style.overflow).toBe("hidden");
+  expect(wheel(pickerContent)).toBe(false);
+  expect(wheel(document.body, WheelEvent)).toBe(false);
+  expect(document.body.style.overflow).not.toBe("hidden");
+
+  await act(() => trigger.click());
+  await vi.waitFor(() =>
+    expect(popout.document.querySelector("[data-model-picker-content]")).toBeNull(),
+  );
+  expect(wheel(popout.document.body)).toBe(false);
+  expect(popout.document.body.style.overflow).toBe("");
 });

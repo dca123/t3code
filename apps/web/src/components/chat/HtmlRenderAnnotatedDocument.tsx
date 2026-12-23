@@ -17,7 +17,7 @@ import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection
 import {
   isSelectionRectVisible,
   resolveSelectionActionPosition,
-  type SelectionActionPoint,
+  type SelectionPoint,
 } from "~/lib/selectionActions";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { AssistantSelectionActions } from "./AssistantSelectionToolbar";
@@ -42,7 +42,7 @@ type PageSelection = {
   gesture: number;
   citation: AssistantCitation;
   anchor: PageAnchor;
-  position: SelectionActionPoint;
+  position: SelectionPoint;
 };
 
 function frameRect(frame: HTMLIFrameElement, [x, y, width, height]: HtmlRenderAnnotationRect) {

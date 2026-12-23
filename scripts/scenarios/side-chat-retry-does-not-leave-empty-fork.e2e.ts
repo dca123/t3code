@@ -16,6 +16,9 @@ test(
   async ({ t3, app, browser, screen }) => {
     const project = await t3.project("demo");
     await t3.open();
+    // Typing keeps the composer's controls button shown.
+    await screen.getByRole("textbox").fill("x");
+    await screen.getByRole("button", "Composer controls").tap();
     await browser.locator("[data-chat-provider-model-picker-label]").first().tap();
     await screen.getByRole("option", /Multi turn/).waitFor();
     await browser.keyboard.press("Escape");

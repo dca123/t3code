@@ -5,7 +5,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
-import { scrubFeedbackText } from "../feedback/scrubFeedback.ts";
+import { scrubFeedbackText } from "@t3tools/shared/telemetryScrub";
 
 const credentialLine =
   /\b(?:password|passphrase|api[ _-]?key|(?:access|refresh)[ _-]?token|secret)\s*(?:[:=]|is\b)[^\n]+/giu;

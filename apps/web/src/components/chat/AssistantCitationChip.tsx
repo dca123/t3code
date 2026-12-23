@@ -5,6 +5,7 @@ import {
   serializeAssistantCitation,
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
+import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { useGT } from "gt-react";
 import { PencilIcon, QuoteIcon } from "lucide-react";
 import {
@@ -19,13 +20,15 @@ import {
 import {
   findAssistantCitationSourceAnchor,
   type AssistantCitationSourceAnchor,
+  type AssistantMessageSourceAnchor,
 } from "~/lib/assistantTextSelection";
 import {
-  assistantCitationNavigation,
   assistantCitationRoute,
+  openAssistantCitation,
+  useSideChatParentId,
 } from "../../lib/assistantCitationNavigation";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
-import { useQuietThreadShell } from "~/state/entities";
 import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { renderSkillInlineMarkdownChildren } from "./SkillInlineText";
@@ -33,6 +36,7 @@ import {
   AssistantCitationCommentEditor,
   type AssistantCitationCommentEditorHandle,
   AssistantCitationSkillsContext,
+  type AssistantCitationSpeechTarget,
 } from "./AssistantCitationCommentEditor";
 import { resolveAssistantCitationCommentDismissal } from "./assistantCitationCommentDismissal";
 import { observeAssistantCitationCommentSource } from "./AssistantCitationSource";
@@ -41,23 +45,62 @@ import { textDirection } from "~/textDirection";
 
 function useCitationSourceLinkProps(citation: AssistantCitation) {
   const navigate = useNavigate();
-  const sourceThread = useQuietThreadShell(
+  const parentThreadId = useSideChatParentId(
     scopeThreadRef(citation.environmentId, citation.threadId),
   );
   return {
-    ...assistantCitationRoute(citation, sourceThread),
+    ...assistantCitationRoute(citation, parentThreadId),
     "data-markdown-copy": serializeAssistantCitation(citation),
     onClick: (event: ReactMouseEvent<HTMLAnchorElement>) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
       }
       event.preventDefault();
-      void navigate(assistantCitationNavigation(citation, sourceThread));
+      openAssistantCitation(navigate, citation, parentThreadId);
     },
   };
 }
 
+// Send is optional and both labels are translated. Measure Save before placing it under the click.
+function saveOffset(popup: HTMLElement | null) {
+  const save = popup?.querySelector("[data-citation-save]");
+  if (!popup || !save) return null;
+  const button = save.getBoundingClientRect();
+  const bounds = popup.getBoundingClientRect();
+  return {
+    x: bounds.right - button.left - button.width / 2,
+    y: bounds.bottom - button.top - button.height / 2,
+  };
+}
+
+/** Where the comment popup attaches; its in-view check must use the same rect. */
+function resolveCommentAnchorRect({ source, range, clickedAt }: AssistantMessageSourceAnchor) {
+  const bounds = source.getBoundingClientRect();
+  if (clickedAt) {
+    return new DOMRect(bounds.left + clickedAt.x, bounds.top + clickedAt.y, 0, 0);
+  }
+  const rects = range.getClientRects();
+  const rect = rects.item(rects.length - 1) ?? range.getBoundingClientRect();
+  // Code blocks and tables scroll sideways inside the message, so the cited
+  // text can end in their hidden overflow. Base UI only shifts the popup while
+  // it still touches the anchor, so clamp the anchor to the message's width.
+  const left = Math.min(Math.max(rect.left, bounds.left), bounds.right);
+  const right = Math.max(Math.min(rect.right, bounds.right), left);
+  return new DOMRect(left, rect.top, right - left, rect.height);
+}
+
 const flat = (text: string) => text.replace(/\s+/g, " ");
+
+export const citationCardClassName =
+  "block min-w-0 rounded-lg bg-black/10 px-2.5 py-1.5 text-start text-sm text-muted-foreground! no-underline! wrap-break-word hover:bg-black/14 focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/35 dark:hover:bg-black/50";
+
+export function CitationCardTitle({ children }: { children: ReactNode }) {
+  return (
+    <span className="block truncate text-xs font-medium text-foreground/80" dir="auto">
+      {children}
+    </span>
+  );
+}
 
 /**
  * The card a response shows as inside a message. Clicking it goes to the source; a comment follows
@@ -100,13 +143,9 @@ function ResponseCard({
         data-thread-find-ignore
         aria-label={label}
         // The message's markdown styles colour and underline links; a card is neither.
-        className="block min-w-0 rounded-lg bg-black/10 px-2.5 py-1.5 text-start text-sm text-muted-foreground! no-underline! wrap-break-word hover:bg-black/14 focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/35 dark:hover:bg-black/50"
+        className={citationCardClassName}
       >
-        {title ? (
-          <span className="block truncate text-xs font-medium text-foreground/80" dir="auto">
-            {title}
-          </span>
-        ) : null}
+        {title ? <CitationCardTitle>{title}</CitationCardTitle> : null}
         <span className="line-clamp-2" dir={textDirection(citation.text)}>
           {preview}
         </span>
@@ -128,7 +167,7 @@ export function AssistantCitationEmbed({
   skills,
 }: {
   citation: AssistantCitation;
-  skills: ReadonlyArray<import("@t3tools/contracts").ServerProviderSkill>;
+  skills: ReadonlyArray<ProviderMentionSkill>;
   leading: boolean;
   trailing: boolean;
 }) {
@@ -205,6 +244,7 @@ export function AssistantCitationChip({
   commentEditor?: {
     open: boolean;
     sourceAnchor?: AssistantCitationSourceAnchor | undefined;
+    speechTarget?: AssistantCitationSpeechTarget | undefined;
     onOpenChange: (open: boolean) => void;
     onCancel?: () => void;
     onDelete?: () => void;
@@ -216,6 +256,7 @@ export function AssistantCitationChip({
 }) {
   const catalog = use(AssistantCitationSkillsContext);
   const gt = useGT();
+  const view = useOwnerWindow();
   const sourceLinkProps = useCitationSourceLinkProps(citation);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentPopupRef = useRef<HTMLDivElement>(null);
@@ -242,13 +283,15 @@ export function AssistantCitationChip({
   };
   // Closing unmounts the editor, which would discard its dictation, so it stays open until that lands.
   const settleDraftOnClose = (reason: string): boolean => {
-    if (reason === "escape-key" && editorRef.current?.confirmDiscard()) return false;
-    const finishing =
-      reason !== "escape-key" &&
-      editorRef.current?.finish((comment) => {
-        draftCommentRef.current = comment;
-        if (settleDraft(reason)) commentEditor?.onOpenChange(false);
-      });
+    if (reason === "escape-key") {
+      if (editorRef.current?.confirmDiscard()) return false;
+      editorRef.current?.cancelDictation();
+      return settleDraft(reason);
+    }
+    const finishing = editorRef.current?.finish((comment) => {
+      draftCommentRef.current = comment;
+      if (settleDraft(reason)) commentEditor?.onOpenChange(false);
+    });
     return !finishing && settleDraft(reason);
   };
   // The timeline virtualizes rows, so a vanished source is routine; the user may still be typing.
@@ -258,42 +301,54 @@ export function AssistantCitationChip({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the cited DOM source while the comment editor is open and reacts when it disappears
   useEffect(() => {
     if (!commentOpen || sourceAnchor === unavailableSourceAnchor) return;
-    const anchor = sourceAnchor ?? findAssistantCitationSourceAnchor(document, citation);
+    const anchor = sourceAnchor ?? findAssistantCitationSourceAnchor(view.document, citation);
     if (!anchor) return;
     if (!("range" in anchor)) {
       const observer = new MutationObserver(() => {
         if (!anchor.source.isConnected) onSourceUnavailable();
       });
-      observer.observe(document.body, { childList: true, subtree: true });
+      observer.observe(view.document.body, { childList: true, subtree: true });
       return () => observer.disconnect();
     }
-    return observeAssistantCitationCommentSource({
+    const stopObserving = observeAssistantCitationCommentSource({
       anchor,
       citation,
       onUnavailable: onSourceUnavailable,
     });
-  }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor]);
+    if (!sourceAnchor || !("range" in sourceAnchor)) return stopObserving;
+    // Base UI hides the popup once its anchor scrolls out of view, leaving focus in an unseen editor.
+    const { viewport } = sourceAnchor;
+    const checkInView = () => {
+      const rect = resolveCommentAnchorRect(sourceAnchor);
+      const bounds = viewport.getBoundingClientRect();
+      if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) onSourceUnavailable();
+    };
+    checkInView();
+    viewport.addEventListener("scroll", checkInView, { capture: true, passive: true });
+    return () => {
+      viewport.removeEventListener("scroll", checkInView, { capture: true });
+      stopObserving();
+    };
+  }, [citation, commentOpen, sourceAnchor, unavailableSourceAnchor, view]);
+  // HTML render quotes anchor to the selection inside their frame.
+  const messageSourceAnchor =
+    activeSourceAnchor && "range" in activeSourceAnchor ? activeSourceAnchor : undefined;
+  const clickedAt = messageSourceAnchor?.clickedAt;
   const popupAnchor =
     activeSourceAnchor && !("range" in activeSourceAnchor)
       ? {
           contextElement: activeSourceAnchor.source,
           getBoundingClientRect: activeSourceAnchor.getBoundingClientRect,
         }
-      : activeSourceAnchor
+      : messageSourceAnchor
         ? {
-            contextElement: activeSourceAnchor.source,
-            getBoundingClientRect: () => {
-              const rects = activeSourceAnchor.range.getClientRects();
-              const rect =
-                rects.item(rects.length - 1) ?? activeSourceAnchor.range.getBoundingClientRect();
-              // Code blocks and tables scroll sideways inside the message, so the cited
-              // text can end in their hidden overflow. Base UI only shifts the popup while
-              // it still touches the anchor, so clamp the anchor to the message's width.
-              const bounds = activeSourceAnchor.source.getBoundingClientRect();
-              const left = Math.min(Math.max(rect.left, bounds.left), bounds.right);
-              const right = Math.max(Math.min(rect.right, bounds.right), left);
-              return new DOMRect(left, rect.top, right - left, rect.height);
-            },
+            // Cite can sit in the margin outside the clipped text column. Use the column itself
+            // so only its ancestors clip the click point and timeline scrolls still move the popup.
+            contextElement: clickedAt
+              ? (messageSourceAnchor.source.closest("[data-timeline-root]") ??
+                messageSourceAnchor.source)
+              : messageSourceAnchor.source,
+            getBoundingClientRect: () => resolveCommentAnchorRect(messageSourceAnchor),
           }
         : undefined;
   const label = assistantCitationLabel(citation);
@@ -363,9 +418,25 @@ export function AssistantCitationChip({
                   : undefined
               }
               {...composerFloatingLayerProps}
-              side={activeSourceAnchor ? "bottom" : "top"}
+              side={activeSourceAnchor && !clickedAt ? "bottom" : "top"}
               // Short quotes near the lane's left edge would push an end-aligned editor over the sidebar.
-              align={activeSourceAnchor ? "start" : "end"}
+              align={activeSourceAnchor && !clickedAt ? "start" : "end"}
+              alignOffset={
+                clickedAt ? () => -(saveOffset(commentPopupRef.current)?.x ?? 0) : undefined
+              }
+              sideOffset={
+                messageSourceAnchor && clickedAt
+                  ? ({ side, positioner }) => {
+                      const offset = saveOffset(commentPopupRef.current);
+                      if (!offset || side !== "top") return 4;
+                      // If the popup would shift sideways, keep the entire row clear of the pointer.
+                      const right = resolveCommentAnchorRect(messageSourceAnchor).right + offset.x;
+                      return right > view.innerWidth - 8 || right - positioner.width < 8
+                        ? 4
+                        : -offset.y;
+                    }
+                  : undefined
+              }
               anchor={popupAnchor}
               initialFocus={() => {
                 const input = commentInputRef.current;
@@ -403,6 +474,7 @@ export function AssistantCitationChip({
                 inputRef={commentInputRef}
                 {...(commentEditor.onDelete ? { onDelete: commentEditor.onDelete } : {})}
                 editorRef={editorRef}
+                speechTarget={commentEditor.speechTarget}
                 onVoiceSetupOpenChange={setVoiceSetupOpen}
                 onDraftChange={(comment) => {
                   draftCommentRef.current = comment;

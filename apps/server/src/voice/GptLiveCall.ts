@@ -75,7 +75,7 @@ const sidebandConstructor = Layer.effect(
   }),
 ).pipe(Layer.provide(NodeWS.layerWebSocketConstructor));
 
-// @effect-diagnostics-next-line globalFetch:off - Keep Codex credentials outside the instrumented HTTP client.
+// oxlint-disable-next-line effecttsgo/global-fetch -- Keep Codex credentials outside the instrumented HTTP client.
 const fetchCall = (init: RequestInit) => fetch(CREATE_URL, init);
 
 async function createCall(

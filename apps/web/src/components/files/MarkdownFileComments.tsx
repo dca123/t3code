@@ -20,7 +20,7 @@ import {
   isSelectionRectVisible,
   observeSelectionActions,
   resolveSelectionActionPosition,
-  type SelectionActionPoint,
+  type SelectionPoint,
 } from "~/lib/selectionActions";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { AssistantSelectionActions } from "../chat/AssistantSelectionToolbar";
@@ -52,9 +52,7 @@ export function MarkdownFileComments({
   const gt = useGT();
   const toolbar = useRef<HTMLDivElement>(null);
   const observed = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
-  const [selection, setSelection] = useState<(Passage & { position: SelectionActionPoint }) | null>(
-    null,
-  );
+  const [selection, setSelection] = useState<(Passage & { position: SelectionPoint }) | null>(null);
   const [editor, setEditor] = useState<(Passage & { text: string }) | null>(null);
   const comments = useComposerDraftStore(
     (store) => store.getComposerDraft(draftTarget)?.reviewComments ?? EMPTY_COMMENTS,

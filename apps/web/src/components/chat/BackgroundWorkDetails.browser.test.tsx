@@ -39,8 +39,8 @@ vi.mock(import("../../state/orchestration"), async (importOriginal) => {
 
 import { render } from "../../../test/render";
 import { makeThreadFixture } from "../../test-fixtures";
+import { backgroundWorkNowItems, extensionStatusBannerItem } from "./ThreadActivityBanners";
 import { ThreadNow } from "./ThreadNow";
-import { backgroundWorkNowItem, extensionStatusBannerItem } from "./ThreadActivityBanners";
 
 it("omits standing roles without dropping other Pi status updates", () => {
   const role = { key: "thread-instructions", text: "Personal home" };
@@ -87,49 +87,52 @@ function backgroundSubagent(
     <ThreadNow
       attention={null}
       goal={null}
-      work={backgroundWorkNowItem({
-        environmentId,
-        threadId: parentThreadId,
-        tasks: [
-          {
-            taskId: "subagent-1",
-            itemId,
-            kind: "subagent",
-            description: "Implement Anzen",
-            ...(child.childThreadId === null ? {} : { childThreadId: child.childThreadId }),
-          },
-        ],
-        turnItems: [
-          {
-            id: itemId,
-            threadId: parentThreadId,
-            runId: null,
-            nodeId: null,
-            providerThreadId: null,
-            providerTurnId: null,
-            nativeItemRef: null,
-            parentItemId: null,
-            ordinal: 1,
-            status: "running",
-            title: "Implement Anzen",
-            startedAt: null,
-            completedAt: null,
-            updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
-            type: "subagent",
-            subagentId: NodeId.make("subagent-1"),
-            origin: "app_owned",
-            driver: ProviderDriverKind.make("remote"),
-            providerInstanceId: ProviderInstanceId.make("remote"),
-            ...child,
-            prompt: "",
-            result: null,
-          },
-        ],
-        stopDisabled: false,
-        stopping: false,
-        onStop: async () => undefined,
-        onOpenThread: () => undefined,
-      })}
+      work={
+        backgroundWorkNowItems({
+          environmentId,
+          threadId: parentThreadId,
+          locale: undefined,
+          tasks: [
+            {
+              taskId: "subagent-1",
+              itemId,
+              kind: "subagent",
+              description: "Implement Anzen",
+              ...(child.childThreadId === null ? {} : { childThreadId: child.childThreadId }),
+            },
+          ],
+          turnItems: [
+            {
+              id: itemId,
+              threadId: parentThreadId,
+              runId: null,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              status: "running",
+              title: "Implement Anzen",
+              startedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+              completedAt: null,
+              updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+              type: "subagent",
+              subagentId: NodeId.make("subagent-1"),
+              origin: "app_owned",
+              driver: ProviderDriverKind.make("remote"),
+              providerInstanceId: ProviderInstanceId.make("remote"),
+              ...child,
+              prompt: "",
+              result: null,
+            },
+          ],
+          stopDisabled: false,
+          stopping: false,
+          onStop: async () => undefined,
+          onOpenThread: () => undefined,
+        }).background
+      }
     />
   );
 }
@@ -138,11 +141,15 @@ it("shows the delegated subagent's model and effort in Background work", async (
   await using screen = await render(backgroundSubagent({ childThreadId }));
   await screen.getByRole("button", { name: "Details", exact: true }).click();
   await expect
-    .element(page.getByRole("dialog").getByText("Claude Opus 5.5 · high", { exact: true }))
+    .element(
+      page
+        .getByRole("region", { name: "Background work" })
+        .getByText("Claude Opus 5.5 · high", { exact: true }),
+    )
     .toBeVisible();
 });
 
-it("offers to open a linked subagent without showing an unknown model", async () => {
+it("offers to open a subagent running in a linked environment", async () => {
   await using screen = await render(
     backgroundSubagent({
       childThreadId: null,
@@ -154,9 +161,14 @@ it("offers to open a linked subagent without showing an unknown model", async ()
     }),
   );
   await screen.getByRole("button", { name: "Details", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await expect.element(dialog.getByRole("button", { name: "Open subagent" })).toBeVisible();
-  await expect.element(dialog.getByRole("paragraph")).not.toBeInTheDocument();
+  const details = page.getByRole("region", { name: "Background work" });
+  await expect.element(details.getByRole("heading", { name: "Subagents" })).toBeVisible();
+  const agent = details.getByRole("button", { name: "Open subagent: Implement Anzen" });
+  await expect.element(agent.getByText("Running")).toBeVisible();
+  // The linked child's model is unknown here, so no model line is shown.
+  await expect.element(details.getByRole("paragraph")).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Hide", exact: true }).click();
+  await expect.element(details).not.toBeInTheDocument();
 });
 
 it("offers Details for a task the line already shows only when the line is cut off", async () => {
@@ -165,45 +177,48 @@ it("offers Details for a task the line already shows only when the line is cut o
       <ThreadNow
         attention={null}
         goal={null}
-        work={backgroundWorkNowItem({
-          environmentId: EnvironmentId.make("test"),
-          threadId: ThreadId.make("thread"),
-          tasks: [
-            {
-              taskId: "shell-task",
-              itemId: TurnItemId.make("shell-item"),
-              kind: "command",
-              description: "sleep 600 && echo done",
-              command: "sleep 600 && echo done",
-              awaited: true,
-            },
-          ],
-          // A running command whose output can stream, as OpenCode reports a background shell.
-          turnItems: [
-            {
-              id: TurnItemId.make("shell-item"),
-              threadId: ThreadId.make("thread"),
-              runId: null,
-              nodeId: null,
-              providerThreadId: null,
-              providerTurnId: null,
-              nativeItemRef: null,
-              parentItemId: null,
-              ordinal: 1,
-              status: "running",
-              title: null,
-              startedAt: null,
-              completedAt: null,
-              updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
-              type: "command_execution",
-              input: "sleep 600 && echo done",
-            },
-          ],
-          stopDisabled: false,
-          stopping: false,
-          onStop: async () => undefined,
-          onOpenThread: () => undefined,
-        })}
+        work={
+          backgroundWorkNowItems({
+            environmentId: EnvironmentId.make("test"),
+            threadId: ThreadId.make("thread"),
+            locale: undefined,
+            tasks: [
+              {
+                taskId: "shell-task",
+                itemId: TurnItemId.make("shell-item"),
+                kind: "command",
+                description: "sleep 600 && echo done",
+                command: "sleep 600 && echo done",
+                awaited: true,
+              },
+            ],
+            // A running command whose output can stream, as OpenCode reports a background shell.
+            turnItems: [
+              {
+                id: TurnItemId.make("shell-item"),
+                threadId: ThreadId.make("thread"),
+                runId: null,
+                nodeId: null,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                ordinal: 1,
+                status: "running",
+                title: null,
+                startedAt: null,
+                completedAt: null,
+                updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+                type: "command_execution",
+                input: "sleep 600 && echo done",
+              },
+            ],
+            stopDisabled: false,
+            stopping: false,
+            onStop: async () => undefined,
+            onOpenThread: () => undefined,
+          }).background
+        }
       />
     </div>
   );
@@ -216,8 +231,9 @@ it("offers Details for a task the line already shows only when the line is cut o
 
   await screen.rerender(view(160));
   await screen.getByRole("button", { name: "Details", exact: true }).click();
-  await expect.element(page.getByRole("dialog").getByText("sleep 600 && echo done")).toBeVisible();
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  const details = page.getByRole("region", { name: "Background work" });
+  await expect.element(details.getByText("sleep 600 && echo done")).toBeVisible();
+  await screen.getByRole("button", { name: "Hide", exact: true }).click();
 
   // Once the command prints, Details shows its output even when the line fits.
   commandOutputAtom = commandOutput("ready\n");
@@ -225,5 +241,67 @@ it("offers Details for a task the line already shows only when the line is cut o
   commandOutputAtom = commandOutput("");
   await screen.rerender(view(601));
   await screen.getByRole("button", { name: "Details", exact: true }).click();
-  await expect.element(page.getByText("Command output stream")).toBeVisible();
+  await expect.element(details.getByText("Waiting")).toBeVisible();
+  await expect.element(details.getByText("Command output stream")).toBeVisible();
+});
+
+it("keeps the ticking timer out of the alert that says a task waits on you", async () => {
+  await using _screen = await render(
+    <ThreadNow
+      work={null}
+      goal={null}
+      attention={
+        backgroundWorkNowItems({
+          environmentId: EnvironmentId.make("test"),
+          threadId: ThreadId.make("thread"),
+          locale: "en",
+          tasks: [
+            {
+              taskId: "sign-in",
+              itemId: TurnItemId.make("sign-in-item"),
+              kind: "command",
+              description: "Wait for sign-in",
+              awaited: true,
+              needsUserAction: true,
+            },
+          ],
+          turnItems: [
+            {
+              id: TurnItemId.make("sign-in-item"),
+              threadId: ThreadId.make("thread"),
+              runId: null,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: {
+                driver: ProviderDriverKind.make("claudeAgent"),
+                nativeId: "sign-in",
+                strength: "strong",
+              },
+              parentItemId: null,
+              ordinal: 1,
+              status: "running",
+              title: null,
+              startedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+              completedAt: null,
+              updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+              type: "command_execution",
+              input: "wait-for-sign-in",
+            },
+          ],
+          stopDisabled: false,
+          stopping: false,
+          onStop: async () => undefined,
+          onOpenThread: () => undefined,
+        }).userAction
+      }
+    />,
+  );
+  await expect
+    .element(page.getByRole("alert").getByText("Waiting on you", { exact: false }))
+    .toBeVisible();
+  const timer = page.getByText(/^\d.*[dhms]$/);
+  await expect.element(timer).toBeVisible();
+  // Every tick inside an alert is announced again.
+  expect(timer.element().closest("[aria-live], [role]")?.getAttribute("role")).not.toBe("alert");
 });
