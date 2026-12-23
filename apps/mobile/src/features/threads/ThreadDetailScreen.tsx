@@ -93,7 +93,11 @@ import {
   formatModelSelectionEffort,
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import {
+  formatModelSlugName,
+  resolveSelectableModel,
+  modelDisplayName,
+} from "@t3tools/shared/model";
 import { AuthOrchestrationOperateScope, isProviderNativeSubagentThread } from "@t3tools/contracts";
 import { getQueuedRunEdit, type QueuedRunEdit } from "../../state/queued-run-edit";
 import type { FollowUpBehavior } from "../../lib/followUpBehavior";
@@ -2246,8 +2250,9 @@ function ThreadDetailBody(
                       <ProviderSubagentBar
                         provider={providerSubagentProvider ?? null}
                         modelLabel={
-                          providerSubagentCatalogModel?.name ??
-                          formatModelSlugName(props.selectedThread.modelSelection.model)
+                          providerSubagentCatalogModel
+                            ? modelDisplayName(providerSubagentCatalogModel)
+                            : formatModelSlugName(props.selectedThread.modelSelection.model)
                         }
                         effortLabel={formatModelSelectionEffort(
                           props.selectedThread.modelSelection,

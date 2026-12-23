@@ -111,6 +111,7 @@ describe("mobile model mentions", () => {
       key,
       slug: model,
       label: "GPT-6.1",
+      fullName: "GPT-6.1",
       subtitle: "",
       providerKey: instanceId,
       providerLabel: "Traex",

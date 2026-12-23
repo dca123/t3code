@@ -83,7 +83,7 @@ describe("mobile model options", () => {
     expect(options).toMatchObject(
       sources.map((source) => ({
         key: `opencode_work:${source.id}/claude-fable-5`,
-        label: "Claude Fable 5",
+        label: "Fable 5",
         subtitle: source.label,
         providerLabel: "OpenCode Work",
         selection: {

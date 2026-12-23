@@ -18,8 +18,11 @@ import {
   isProviderDriverKind,
   resolveReportedProviderEnabled,
 } from "@t3tools/contracts";
-import { normalizeSelectionOptions } from "@t3tools/shared/model";
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
+import {
+  normalizeSelectionOptions,
+  formatModelSlugName,
+  modelDisplayName,
+} from "@t3tools/shared/model";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 
@@ -34,7 +37,8 @@ export type ModelOption = {
   /** The catalog slug. `selection.model` can be a saved alias of it; hide and favorite by slug. */
   readonly slug: string;
   readonly label: string;
-  readonly shortName?: string;
+  /** The name as the provider reports it, for search. */
+  readonly fullName: string;
   readonly subtitle: string;
   readonly providerKey: string;
   readonly providerLabel: string;
@@ -484,12 +488,11 @@ function computeModelOptions(
       models.sort((a, b) => (order.get(a.slug) ?? Infinity) - (order.get(b.slug) ?? Infinity));
     for (const model of models) {
       const key = `${provider.instanceId}:${model.slug}`;
-      const shortName = resolveModelShortName(model, provider.driver);
       options.set(key, {
         key,
         slug: model.slug,
-        label: model.name,
-        ...(shortName ? { shortName } : {}),
+        label: modelDisplayName(model),
+        fullName: model.name,
         subtitle: model.subProvider ?? "",
         providerKey: provider.instanceId,
         providerLabel,
@@ -549,14 +552,11 @@ function computeModelOptions(
           displayName: provider?.displayName ?? instanceConfig?.displayName,
           instanceId: fallbackModelSelection.instanceId,
         });
-      const shortName = model
-        ? resolveModelShortName(model, isProviderDriverKind(providerDriver) ? providerDriver : null)
-        : undefined;
       options.set(key, {
         key,
         slug,
-        label: model?.name ?? fallbackModelSelection.model,
-        ...(shortName ? { shortName } : {}),
+        label: model ? modelDisplayName(model) : formatModelSlugName(fallbackModelSelection.model),
+        fullName: model?.name ?? fallbackModelSelection.model,
         subtitle: model?.subProvider ?? "",
         providerKey: fallbackModelSelection.instanceId,
         providerLabel,

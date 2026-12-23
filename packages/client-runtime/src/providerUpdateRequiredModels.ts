@@ -1,4 +1,5 @@
 import { PROVIDER_DISPLAY_NAMES, type ServerProvider } from "@t3tools/contracts";
+import { modelDisplayName } from "@t3tools/shared/model";
 import { foldSearchText } from "@t3tools/shared/path";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import { mSource, msg, select, part } from "gt-i18n";
@@ -27,6 +28,7 @@ function matchingUpdateRequiredModels(provider: UpdateRequiredProvider, searchQu
     (model) =>
       query.length === 0 ||
       foldSearchText(model.name).includes(query) ||
+      foldSearchText(modelDisplayName(model)).includes(query) ||
       foldSearchText(model.slug).includes(query),
   );
 }
@@ -78,7 +80,7 @@ export function formatProviderUpdateRequiredNotice(
       : (PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver);
   const version = withV(minVersion);
   const names = formatConjunctionList(
-    models.map((model) => model.name),
+    models.map((model) => modelDisplayName(model)),
     locale,
     resolve,
   );

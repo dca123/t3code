@@ -38,7 +38,6 @@ import {
   resolveProjectDefaultProviderModelSelection,
 } from "./providerInstances";
 import { sortModelsForProviderInstance } from "./modelOrdering";
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 
 export const MAX_CUSTOM_MODEL_LENGTH = 256;
 const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");
@@ -93,17 +92,13 @@ function appendUnavailableDynamicModelSelection(
   return [...options, { slug, name: slug, isCustom: false, isUnavailable: true }];
 }
 
-function toAppModelOption(
-  model: ServerProvider["models"][number],
-  driverKind: ProviderDriverKind,
-): AppModelOption {
+function toAppModelOption(model: ServerProvider["models"][number]): AppModelOption {
   const option: AppModelOption = {
     slug: model.slug,
     name: model.name,
     isCustom: model.isCustom,
   };
-  const shortName = resolveModelShortName(model, driverKind);
-  if (shortName) option.shortName = shortName;
+  if (model.shortName) option.shortName = model.shortName;
   if (model.subProvider) option.subProvider = model.subProvider;
   if (model.aliases) option.aliases = model.aliases;
   if (model.badge) option.badge = model.badge;
@@ -118,7 +113,7 @@ export function scopedComposerModelOptions(entry: ProviderInstanceEntry): AppMod
   const models = new Map(entry.models.map((model) => [model.slug, model]));
   return scope.flatMap((id) => {
     const model = models.get(id);
-    return model ? [toAppModelOption(model, entry.driverKind)] : [];
+    return model ? [toAppModelOption(model)] : [];
   });
 }
 
@@ -180,7 +175,7 @@ function getAppModelOptions(
   // Server custom-model snapshots can lag removals; rebuild custom rows from settings.
   const options: AppModelOption[] = rawModels
     .filter((model) => !model.isCustom)
-    .map((model) => toAppModelOption(model, provider));
+    .map((model) => toAppModelOption(model));
   const seen = new Set(options.map((option) => option.slug));
   const builtInModelSlugs = new Set(
     Arr.filterMap(getProviderModels(providers, provider), (model) =>
@@ -196,12 +191,10 @@ function getAppModelOptions(
     }
 
     seen.add(entry.slug);
-    const shortName = resolveModelShortName(entry, provider);
     options.push({
       slug: entry.slug,
       name: entry.name,
       isCustom: true,
-      ...(shortName ? { shortName } : {}),
     });
   }
 
@@ -224,7 +217,7 @@ export function getAppModelOptionsForInstance(
 ): AppModelOption[] {
   const options: AppModelOption[] = entry.models
     .filter((model) => !model.isCustom)
-    .map((model) => toAppModelOption(model, entry.driverKind));
+    .map((model) => toAppModelOption(model));
   const seen = new Set(options.map((option) => option.slug));
   const builtInModelSlugs = new Set(
     Arr.filterMap(entry.models, (model) =>
@@ -239,12 +232,10 @@ export function getAppModelOptionsForInstance(
     }
 
     seen.add(custom.slug);
-    const shortName = resolveModelShortName(custom, entry.driverKind);
     options.push({
       slug: custom.slug,
       name: custom.name,
       isCustom: true,
-      ...(shortName ? { shortName } : {}),
     });
   }
 

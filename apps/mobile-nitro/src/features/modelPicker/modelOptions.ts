@@ -1,4 +1,3 @@
-import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   isManagedDriverAllowed,
@@ -11,12 +10,13 @@ import {
   type RuntimeMode,
   type ServerConfig,
 } from "@t3tools/contracts";
-import { getProviderOptionDescriptors } from "@t3tools/shared/model";
+import { getProviderOptionDescriptors, modelDisplayName } from "@t3tools/shared/model";
 
 export type ModelOption = {
   readonly key: string;
   readonly label: string;
-  readonly shortName: string;
+  /** The name as the provider reports it, for search. */
+  readonly fullName: string;
   readonly providerKey: string;
   readonly providerLabel: string;
   readonly providerIconUrl: string | null;
@@ -154,12 +154,8 @@ function computeModelOptions(
       const key = `${provider.instanceId}:${model.slug}`;
       options.set(key, {
         key,
-        label: model.name,
-        shortName:
-          resolveModelShortName(
-            model,
-            isProviderDriverKind(provider.driver) ? provider.driver : null,
-          ) ?? model.name,
+        label: modelDisplayName(model),
+        fullName: model.name,
         providerKey: provider.instanceId,
         providerLabel,
         providerIconUrl: provider.iconUrl ?? null,

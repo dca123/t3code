@@ -8,7 +8,7 @@ import {
   type ResolvedKeybindingsConfig,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
-import { resolveSelectableModel } from "@t3tools/shared/model";
+import { resolveSelectableModel, modelDisplayName } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import {
   formatProviderUpdateRequiredNotice,
@@ -89,7 +89,7 @@ function groupPickerModels(
 }
 
 function ambiguousModelRoutes(models: ReadonlyArray<ModelPickerItem>): ReadonlyMap<string, string> {
-  const byName = groupPickerModels(models, (model) => model.name.toLowerCase());
+  const byName = groupPickerModels(models, (model) => modelDisplayName(model).toLowerCase());
   const routes = new Map<string, string>();
   for (const group of byName.values()) {
     if (group.length < 2) continue;
@@ -614,10 +614,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     }
     const selectedSlug = handleModelSelect(model.slug, model.instanceId);
     if (selectedSlug === null) return;
-    const name = flatModels.find(
+    const selected = flatModels.find(
       (item) => item.slug === selectedSlug && item.instanceId === model.instanceId,
-    )?.name;
-    announce(gt`Model: ${{ name: name ?? selectedSlug }}`, "model-picker");
+    );
+    const name = selected ? modelDisplayName(selected) : selectedSlug;
+    announce(gt`Model: ${{ name }}`, "model-picker");
   };
 
   return (
@@ -748,8 +749,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     key={modelKey}
                     index={index}
                     slug={model.slug}
-                    name={model.name}
+                    name={modelDisplayName(model)}
                     instanceId={model.instanceId}
+                    provider={entries.find((entry) => entry.instanceId === model.instanceId)}
                     route={routes.get(modelKey)}
                     isFavorite={favoritesSet.has(providerModelKey(model.instanceId, model.slug))}
                     isSelected={

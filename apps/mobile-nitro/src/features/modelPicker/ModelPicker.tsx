@@ -164,8 +164,9 @@ export function useModelSummary(ref: ThreadRef) {
   const effort = optionDescriptors(current, selection).find(isReasoningSelect);
   return {
     driver: current?.driver ?? null,
+    model: current?.selection.model,
     iconUrl: current?.providerIconUrl ?? null,
-    label: current?.shortName ?? selection?.model ?? m(msg("Model")),
+    label: current?.label ?? selection?.model ?? m(msg("Model")),
     effortLabel: getProviderOptionCurrentLabel(effort, selection),
   };
 }
@@ -328,6 +329,7 @@ function ModelRowView(props: MainRowMap["model"]) {
           {props.showProvider ? (
             <ProviderIcon
               driver={props.option.driver}
+              model={props.option.selection.model}
               iconUrl={props.option.providerIconUrl}
               size={20}
             />
@@ -703,9 +705,9 @@ function ModelPickerContent() {
     ? rankModelPickerSearch(filtered, query, (option) => ({
         driverKind: option.driver,
         providerDisplayName: option.providerLabel,
-        name: option.label,
+        name: option.fullName,
         slug: option.selection.model,
-        shortName: option.shortName,
+        shortName: option.label,
         isFavorite: favoriteKeys.has(option.key),
       }))
     : filtered;
@@ -846,7 +848,7 @@ function ModelPickerContent() {
     selection,
     runtimeMode,
     runtimeModes,
-    currentModelLabel: current?.shortName ?? selection?.model ?? null,
+    currentModelLabel: current?.label ?? selection?.model ?? null,
     showModelSubtitle: !currentInVisibleRail,
   };
 

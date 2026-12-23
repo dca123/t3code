@@ -60,7 +60,7 @@ import {
   type ThreadGuestMessage,
 } from "@t3tools/contracts";
 import { imageMimeType } from "@t3tools/shared/image";
-import { formatModelSlugName } from "@t3tools/shared/model";
+import { formatModelSlugName, modelDisplayName } from "@t3tools/shared/model";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
 import * as DateTime from "effect/DateTime";
@@ -1412,7 +1412,9 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
             <ProviderSubagentBar
               provider={providerSubagentProvider}
               modelLabel={
-                providerSubagentModel?.name ?? formatModelSlugName(shell.modelSelection.model)
+                providerSubagentModel
+                  ? modelDisplayName(providerSubagentModel)
+                  : formatModelSlugName(shell.modelSelection.model)
               }
               effortLabel={formatModelSelectionEffort(
                 shell.modelSelection,

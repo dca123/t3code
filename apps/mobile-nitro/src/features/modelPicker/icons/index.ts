@@ -23,6 +23,10 @@ import openrouterLight from "./openrouter-light.svg";
 import openrouterDark from "./openrouter-dark.svg";
 import piLight from "./pi-light.svg";
 import piDark from "./pi-dark.svg";
+import makerClaudeLight from "./makerClaude-light.svg";
+import makerClaudeDark from "./makerClaude-dark.svg";
+import makerOpenaiLight from "./makerOpenai-light.svg";
+import makerOpenaiDark from "./makerOpenai-dark.svg";
 import antigravity from "./antigravity.png";
 
 export const providerIcons: Record<string, { light: ImageLoader; dark: ImageLoader }> = {
@@ -39,3 +43,9 @@ export const providerIcons: Record<string, { light: ImageLoader; dark: ImageLoad
   pi: { light: piLight, dark: piDark },
   antigravity: { light: antigravity, dark: antigravity },
 };
+
+/** The company's mark with Pi's badge, for models Pi routes to. */
+export const modelMakerIcons = {
+  claude: { light: makerClaudeLight, dark: makerClaudeDark },
+  openai: { light: makerOpenaiLight, dark: makerOpenaiDark },
+} satisfies Record<string, { light: ImageLoader; dark: ImageLoader }>;

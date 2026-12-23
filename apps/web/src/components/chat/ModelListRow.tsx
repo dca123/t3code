@@ -1,4 +1,5 @@
 import { type ProviderInstanceId } from "@t3tools/contracts";
+import { resolveModelMaker } from "@t3tools/client-runtime/model-maker-icon";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
@@ -8,6 +9,8 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
+import type { ProviderInstanceEntry } from "../../providerInstances";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { modelPickerModelKey } from "./modelPickerKeys";
 
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -17,6 +20,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   slug: string;
   name: string;
   instanceId: ProviderInstanceId;
+  provider: ProviderInstanceEntry | undefined;
   route: string | undefined;
   isFavorite: boolean;
   isSelected: boolean;
@@ -43,6 +47,21 @@ export const ModelListRow = memo(function ModelListRow(props: {
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        {props.provider ? (
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            <ProviderInstanceIcon
+              driverKind={props.provider.driverKind}
+              model={props.slug}
+              displayName={props.provider.displayName}
+              acpRegistryAgentId={props.provider.acpRegistryAgentId}
+              acpRegistryIconUrl={props.provider.acpRegistryIconUrl}
+              iconClassName={cn(
+                resolveModelMaker(props.provider.driverKind, props.slug) ? "size-5" : "size-4",
+                "fill-current text-foreground",
+              )}
+            />
+          </span>
+        ) : null}
         <div
           className="min-w-0 truncate text-sm font-normal leading-snug"
           // Names the row in full on hover only when it is cut off.

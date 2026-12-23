@@ -1,3 +1,4 @@
+import { modelDisplayName } from "@t3tools/shared/model";
 import { T, Var, msg, useGT, useMessages, type Msg } from "gt-react";
 import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
@@ -77,7 +78,6 @@ import {
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { formatShortTimestamp } from "../../timestampFormat";
-import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { ThreadNameLink } from "./ThreadNameLink";
@@ -824,9 +824,7 @@ export function useModelSwitchNote(
     modelSwitch ? providersIgnoringCheckedAtAtom(environmentId) : noSwitchProviders,
   );
   if (!modelSwitch) return null;
-  const label = resolveModelSwitchLabel(modelSwitch, providers, (model, provider) =>
-    getTriggerDisplayModelName(model, provider?.driver),
-  );
+  const label = resolveModelSwitchLabel(modelSwitch, providers);
   if (label === null) return null;
   return (
     <span className="min-w-0 text-end text-xs text-muted-foreground wrap-break-word">{label}</span>
@@ -896,7 +894,7 @@ function HandoffEndpoint(props: {
       : entry?.models.find((candidate) => candidate.slug === model);
   const label =
     providerModel !== undefined
-      ? getTriggerDisplayModelName(providerModel, entry?.driverKind)
+      ? modelDisplayName(providerModel)
       : model !== undefined && model.length > 0
         ? model
         : (entry?.displayName ?? props.instanceId);

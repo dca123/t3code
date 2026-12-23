@@ -11,6 +11,8 @@ import {
   modelSelectionsEqual,
   pickModelSelection,
   withImplicitFastModeDefault,
+  formatModelSlugName,
+  modelDisplayName,
 } from "./model.ts";
 
 const codexCaps: ModelCapabilities = createModelCapabilities({
@@ -206,5 +208,28 @@ describe("withImplicitFastModeDefault", () => {
     expect(withImplicitFastModeDefault(caps, [{ id: "fastMode", value: true }])).toEqual([
       { id: "fastMode", value: true },
     ]);
+  });
+});
+
+describe("modelDisplayName", () => {
+  it.each([
+    ["Claude Opus 5.5", "Opus 5.5"],
+    ["GPT-6.3 Astra", "Astra 6.3"],
+    ["GPT 6.3 Astra", "Astra 6.3"],
+    ["GPT-6.1-Sol", "Sol 6.1"],
+    ["GPT-5.3 Codex Spark", "Codex Spark 5.3"],
+    ["Claude Opus 5.5 (1M context)", "Opus 5.5 (1M context)"],
+    // Without a name of its own, a model keeps its family.
+    ["GPT-5.5", "GPT-5.5"],
+    ["GPT-5.4 Mini", "GPT-5.4 Mini"],
+    ["Gemini 3.8 Flash (High)", "Gemini 3.8 Flash (High)"],
+    ["Kimi K3", "Kimi K3"],
+  ])("shows %s as %s", (name, expected) => {
+    expect(modelDisplayName({ name })).toBe(expected);
+  });
+
+  it("names a model known only by its slug the same way", () => {
+    expect(formatModelSlugName("claude-code/claude-opus-5-5")).toBe("Opus 5.5");
+    expect(formatModelSlugName("gpt-6.3-astra")).toBe("Astra 6.3");
   });
 });

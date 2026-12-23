@@ -6,6 +6,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+import { modelMakerIconLayout } from "@t3tools/client-runtime/model-maker-icon";
 import { openRouterIcon, providerClients } from "@t3tools/client-runtime/provider-clients";
 
 type Icon = {
@@ -96,6 +97,30 @@ for (const [driver, icon] of [...icons].toSorted(([a], [b]) => a.localeCompare(b
   }
   entries.push(`  ${JSON.stringify(driver)}: { light: ${name}Light, dark: ${name}Dark },`);
 }
+const { viewBox, makerClip, fill, pi, maker: marks } = modelMakerIconLayout;
+const makerEntries = Object.entries(marks).map(([maker, mark]) => {
+  const name = `maker${maker[0]!.toUpperCase()}${maker.slice(1)}`;
+  for (const scheme of ["light", "dark"] as const) {
+    NodeFS.writeFileSync(
+      NodePath.join(directory, `${name}-${scheme}.svg`),
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="28" height="28">` +
+        `<defs><clipPath id="c"><path d="${makerClip}"/></clipPath></defs>` +
+        `<g clip-path="url(#c)"><path transform="${mark.transform}" d="${mark.d}" fill="${fill[scheme]}" fill-rule="evenodd"/></g>` +
+        `<g transform="${pi.transform}">` +
+        pi.paths
+          .map(
+            (path) =>
+              `<path d="${path.d}" fill="${fill[scheme]}" fill-rule="${path.fillRule ?? "nonzero"}"/>`,
+          )
+          .join("") +
+        "</g></svg>\n",
+    );
+    imports.push(
+      `import ${name}${scheme === "light" ? "Light" : "Dark"} from "./${name}-${scheme}.svg";`,
+    );
+  }
+  return `  ${maker}: { light: ${name}Light, dark: ${name}Dark },`;
+});
 // Antigravity ships a bitmap mark rather than path data.
 NodeFS.copyFileSync(
   NodePath.join(import.meta.dirname, "../../mobile/assets/antigravity.png"),
@@ -110,6 +135,9 @@ NodeFS.writeFileSync(
     imports.join("\n") +
     "\n\nexport const providerIcons: Record<string, { light: ImageLoader; dark: ImageLoader }> = {\n" +
     entries.join("\n") +
-    "\n};\n",
+    "\n};\n\n/** The company's mark with Pi's badge, for models Pi routes to. */\n" +
+    "export const modelMakerIcons = {\n" +
+    makerEntries.join("\n") +
+    "\n} satisfies Record<string, { light: ImageLoader; dark: ImageLoader }>;\n",
 );
 console.log(`Wrote ${icons.size + 1} provider icons to ${directory}`);
