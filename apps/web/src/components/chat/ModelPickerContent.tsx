@@ -344,6 +344,9 @@ function WindowKeyDownListener({ onKeyDown }: { onKeyDown: (event: KeyboardEvent
   return null;
 }
 
+/** Null until the user presses the star. */
+const FavoritesOnlyChoice = Schema.NullOr(Schema.Boolean);
+
 export const ModelPickerContent = memo(function ModelPickerContent(props: {
   environmentId: EnvironmentId | null;
   composerOnly: boolean;
@@ -398,12 +401,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       providerModelKey(fav.provider, resolveModelFavoriteSlug(instanceEntries, fav)),
     ),
   );
-  const [favoritesOnly, setFavoritesOnly] = useLocalStorage(
+  const [favoritesOnlyChoice, setFavoritesOnly] = useLocalStorage<boolean | null, boolean | null>(
     `t3code:composer-favorites-only:${props.environmentId}`,
-    false,
-    Schema.Boolean,
+    null,
+    FavoritesOnlyChoice,
   );
-  const filterFavorites = props.composerOnly && favoritesOnly;
   const entryByInstanceId = new Map(instanceEntries.map((entry) => [entry.instanceId, entry]));
   const candidateEntries =
     props.composerOnly && composerProviderInstances !== null
@@ -511,9 +513,14 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   })();
 
   const isSearching = searchQuery.trim().length > 0;
-  const candidates = filterFavorites
-    ? flatModels.filter((model) => favoritesSet.has(providerModelKey(model.instanceId, model.slug)))
-    : flatModels;
+  const favoriteModels = flatModels.filter((model) =>
+    favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
+  );
+  // Until the user chooses, a list with no favorites shows every model instead of nothing.
+  const favoritesOnly = favoritesOnlyChoice ?? favoriteModels.length > 0;
+  // Search reaches every model, so one that is not a favorite can still be found.
+  const filterFavorites = props.composerOnly && favoritesOnly && !isSearching;
+  const candidates = filterFavorites ? favoriteModels : flatModels;
   const visibleModels = isSearching
     ? rankModelPickerSearch(candidates, searchQuery, (model) => ({
         ...model,
@@ -813,7 +820,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             <ModelPickerProviderNotices
               setupEntries={providerSetupEntries}
               updateRequiredNotices={updateRequiredNotices}
-              emptyLabel={filterFavorites && !isSearching ? gt`No favorite models` : emptyLabel}
+              emptyLabel={filterFavorites ? gt`No favorite models` : emptyLabel}
               onRequestClose={onRequestClose}
               onOpenProviderSetup={onOpenProviderSetup}
             />
