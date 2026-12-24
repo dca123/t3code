@@ -240,7 +240,7 @@ describe("citation comment source disappearance", () => {
     expect(textarea()?.value).toBe("if it's a good bug rep");
 
     await typeComment("if it's a good bug report");
-    await clickButton("Save");
+    await clickButton("Save↵");
     expect(onSave).toHaveBeenCalledExactlyOnceWith("if it's a good bug report");
   });
 });
@@ -275,7 +275,7 @@ describe("citation comment discard confirmation", () => {
       );
     });
 
-  it("asks before Escape or Cancel discards a typed comment", async () => {
+  it("asks before Escape discards a typed comment", async () => {
     using source = setup();
     const onSave = vi.fn(() => true);
     await using _screen = await mount(source.sourceAnchor, onSave);
@@ -291,11 +291,11 @@ describe("citation comment discard confirmation", () => {
     expect(document.activeElement).toBe(textarea());
     expect([textarea()!.selectionStart, textarea()!.selectionEnd]).toEqual([2, 8]);
 
-    await clickButton("Cancel");
+    await pressEscape(textarea()!);
     await clickButton("Keep editing");
     expect(document.activeElement).toBe(textarea());
 
-    await clickButton("Cancel");
+    await pressEscape(textarea()!);
     await clickButton("Discard");
     expect(textarea()).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
@@ -451,7 +451,7 @@ describe("citation comment voice persistence across thread switches", () => {
     expect(storedPrompts["thread-b"]).toBe("Thread B draft");
   });
 
-  it("saves typed text and keeps transcribing when a KeepAlive thread hides, while Cancel and Escape discard dictation", async () => {
+  it("saves typed text and keeps transcribing when a KeepAlive thread hides, while Escape discards dictation", async () => {
     using source = setup();
     chooseAudioDestination({
       kind: "environment",
@@ -497,7 +497,7 @@ describe("citation comment voice persistence across thread switches", () => {
     await finishFirst("saved in background");
     await vi.waitFor(() => expect(storedPrompts["thread-keepalive"]).toBe(expectedSaved));
 
-    // Clicking Cancel while transcribing cancels instead of committing in the background.
+    // The first Escape while transcribing cancels it; the second closes the editor.
     const finishCancelled = deferTranscript();
     await screen.rerender(
       <CitationVoiceHarness
@@ -514,7 +514,13 @@ describe("citation comment voice persistence across thread switches", () => {
     expect(textarea()?.value).toBe("Prefix saved in background");
     await startDictation();
     await stopDictation();
-    await clickButton("Cancel");
+    for (let press = 0; press < 2; press += 1) {
+      await act(async () => {
+        textarea()!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+      });
+    }
     expect(textarea()).toBeNull();
     await finishCancelled("must not be written");
     expect(storedPrompts["thread-keepalive"]).toBe(expectedSaved);

@@ -84,6 +84,7 @@ import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/ser
 import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import {
+  findCatalogModel,
   getProviderOptionCurrentValue,
   selectableProviderOptionChoices,
   withLegacyUltracodeEffort,
@@ -482,7 +483,7 @@ function capabilityModelOption(descriptor: ProviderOptionDescriptor): Orchestrat
 const ACP_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
 
 const advertisedModel = (provider: ServerProvider, model: string) =>
-  provider.models.find((candidate) => candidate.slug === model) ??
+  findCatalogModel(provider.models, model) ??
   provider.models.find((candidate) =>
     candidate.aliases?.some((alias) => alias.toLowerCase() === model.toLowerCase()),
   );
@@ -494,11 +495,9 @@ function antigravitySuffixedModel(provider: ServerProvider, model: string) {
   if (separator === -1) return;
   const family = model.slice(0, separator);
   const value = model.slice(separator + 1);
-  const thinking = provider.models
-    .find((candidate) => candidate.slug === family)
-    ?.capabilities?.optionDescriptors?.find(
-      (descriptor) => descriptor.type === "select" && descriptor.role === "reasoning",
-    );
+  const thinking = findCatalogModel(provider.models, family)?.capabilities?.optionDescriptors?.find(
+    (descriptor) => descriptor.type === "select" && descriptor.role === "reasoning",
+  );
   if (thinking?.type === "select" && thinking.options.some((choice) => choice.id === value)) {
     return { model: family, thinking: { id: thinking.id, value } };
   }
@@ -3410,10 +3409,10 @@ const make = Effect.gen(function* () {
         inheritedOptions:
           knownOptions(
             inherited?.options,
-            providers
-              .find((provider) => provider.instanceId === inherited?.instanceId)
-              ?.models.find((model) => model.slug === inherited?.model)?.capabilities
-              ?.optionDescriptors,
+            findCatalogModel(
+              providers.find((provider) => provider.instanceId === inherited?.instanceId)?.models,
+              inherited?.model,
+            )?.capabilities?.optionDescriptors,
           ) ?? [],
         runtimeMode: limits.runtimeMode,
         interactionMode: limits.interactionMode,

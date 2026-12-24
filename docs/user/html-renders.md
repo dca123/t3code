@@ -6,7 +6,7 @@ Agents can render self-contained HTML visuals (charts, diagrams, tables, image c
 
 Ask an agent for a visual (e.g. "show this as a chart" or "make a collage of these screenshots"). The rendered page appears above the agent's reply, adapts to your light/dark theme, and runs sandboxed away from your T3 Code session.
 
-On web and desktop, select text in a page to comment on it, just as you would in a written reply. The quote stays highlighted in the page while it is in your draft. Click the highlight to edit or delete the comment. The agent receives the quote with the page's title.
+On web and desktop, select text in a page to comment on it, just as you would in a written reply. The quote stays highlighted in the page while it is in your draft. Click the highlight to edit the comment, or delete its chip in the composer to remove it. The agent receives the quote with the page's title.
 
 - **Find in thread** searches the text saved when a visual is published. It jumps to the matching visual and outlines it. You cannot search visuals published before this version or on a server without the headless browser.
 - **Local images**: Embedded when published so they stay intact even if the original files move or are deleted. Only threads with Full access can reference a local image by path; other threads embed it as a `data:` URI.

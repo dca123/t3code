@@ -103,6 +103,7 @@ import {
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
 import {
+  findCatalogModel,
   formatModelSlugName,
   resolveSelectableModel,
   modelDisplayName,
@@ -1534,8 +1535,9 @@ function ThreadDetailBody(
         providerSubagentProvider.models,
       )
     : null;
-  const providerSubagentCatalogModel = providerSubagentProvider?.models.find(
-    (model) => model.slug === providerSubagentModelSlug,
+  const providerSubagentCatalogModel = findCatalogModel(
+    providerSubagentProvider?.models,
+    providerSubagentModelSlug,
   );
   const workspaceContentWidth = useWorkspaceContentWidth();
   // Clearing animated width can retain the unfolded width after Android resumes folded.

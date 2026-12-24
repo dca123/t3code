@@ -17,7 +17,7 @@ import {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { copySorted } from "@t3tools/shared/Array";
-import { resolveSelectableModel } from "@t3tools/shared/model";
+import { findCatalogModel, resolveSelectableModel } from "@t3tools/shared/model";
 import { msg } from "gt-i18n";
 
 import { m, type MessageResolver } from "../../i18n/messages.ts";
@@ -191,8 +191,7 @@ export function workflowMemberMetadata(
   const slug = provider
     ? resolveSelectableModel(provider.driver, member.model, provider.models)
     : null;
-  const effortChoice = provider?.models
-    .find((candidate) => candidate.slug === slug)
+  const effortChoice = findCatalogModel(provider?.models, slug)
     ?.capabilities?.optionDescriptors?.flatMap((descriptor) =>
       descriptor.type === "select" &&
       (descriptor.role === "reasoning" || REASONING_EFFORT_OPTION_IDS.includes(descriptor.id))

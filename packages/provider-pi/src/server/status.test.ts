@@ -131,7 +131,11 @@ const piDiscoverySpawner = (
     readonly version?: string;
     readonly state?: unknown;
     readonly authCheck?: string | undefined;
-    readonly composerModelIds?: ReadonlyArray<string>;
+    readonly probedSettings?: {
+      readonly modelIds?: ReadonlyArray<string>;
+      readonly defaultThinkingLevel?: string;
+      readonly modelThinkingLevels?: Record<string, string>;
+    };
     /** Without `--no-approve`, print a project-trust dialog and exit 0 as Pi 1.x does. */
     readonly startupDialog?: boolean;
     /** What `--no-approve` lists once project-local extensions are skipped. */
@@ -175,11 +179,11 @@ const piDiscoverySpawner = (
       );
       const extensionIndex = args.indexOf("--extension");
       const extension = extensionIndex >= 0 ? args[extensionIndex + 1] : undefined;
-      if (typeof extension !== "string" || options.composerModelIds === undefined) return process;
+      if (typeof extension !== "string" || options.probedSettings === undefined) return process;
       return fs
         .writeFileString(
-          path.join(path.dirname(extension), "scope.json"),
-          encodeJsonLine(options.composerModelIds),
+          path.join(path.dirname(extension), "settings.json"),
+          encodeJsonLine(options.probedSettings),
         )
         .pipe(Effect.andThen(process));
     });
@@ -345,27 +349,58 @@ describe("PiProvider", () => {
         const spawner = yield* piDiscoverySpawner(
           {
             models: [
-              { provider: "anthropic", id: "claude-sonnet-4" },
-              { provider: "demo", id: "demo-model" },
+              { provider: "anthropic", id: "claude-sonnet-4", reasoning: true },
+              { provider: "anthropic", id: "unlisted", reasoning: true },
+              { provider: "demo", id: "demo-model", reasoning: true },
+              { provider: "demo", id: "active", reasoning: true },
             ],
           },
           { models: [{ provider: "anthropic", id: "claude-sonnet-4" }] },
           Effect.void,
-          { composerModelIds: ["demo/demo-model"] },
+          {
+            state: { model: { provider: "demo", id: "active" }, thinkingLevel: "low" },
+            probedSettings: {
+              modelIds: ["demo/demo-model"],
+              defaultThinkingLevel: "medium",
+              modelThinkingLevels: { "demo/demo-model": "high" },
+            },
+          },
         );
-        const snapshot = yield* checkPiProviderStatus(settings).pipe(
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        );
+        const snapshot = yield* checkPiProviderStatus(
+          settings,
+          undefined,
+          undefined,
+          undefined,
+          // The user's level for demo-model wins; Pi's global level only fills gaps.
+          new Map([
+            ["claude-sonnet-4", "high"],
+            ["demo-model", "low"],
+            ["active", "minimal"],
+          ]),
+        ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
         assert.deepEqual(
-          snapshot.models.map((model) => [model.slug, model.supportsTextGeneration]),
+          snapshot.models.map((model) => [
+            model.slug,
+            model.supportsTextGeneration,
+            (model.capabilities?.optionDescriptors ?? []).flatMap((descriptor) =>
+              descriptor.type === "select"
+                ? descriptor.options.filter((option) => option.isDefault).map((option) => option.id)
+                : [],
+            ),
+          ]),
           [
-            ["default", undefined],
-            ["anthropic/claude-sonnet-4", undefined],
-            ["demo/demo-model", false],
+            ["anthropic/claude-sonnet-4", undefined, ["high"]],
+            ["anthropic/unlisted", false, ["medium"]],
+            ["demo/demo-model", false, ["high"]],
+            ["demo/active", false, ["minimal"]],
           ],
         );
+        assert.deepEqual(
+          snapshot.models.filter((model) => model.isDefault).map((model) => model.aliases),
+          [["default"]],
+        );
         assert.equal(snapshot.supportsTextGeneration, undefined);
-        assert.deepEqual(snapshot.composerModelIds, ["demo/demo-model", "default"]);
+        assert.deepEqual(snapshot.composerModelIds, ["demo/demo-model", "demo/active"]);
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 

@@ -9,7 +9,11 @@ import {
   type ProviderInstanceId,
 } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
-import { createModelCapabilities, resolveSelectableModel } from "@t3tools/shared/model";
+import {
+  findCatalogModel,
+  createModelCapabilities,
+  resolveSelectableModel,
+} from "@t3tools/shared/model";
 
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
@@ -93,7 +97,7 @@ export function getProviderModelCapabilities(
   includePlanAgent = false,
 ): ModelCapabilities {
   const slug = resolveSelectableModel(provider, model, models);
-  const selectedModel = models.find((candidate) => candidate.slug === slug);
+  const selectedModel = findCatalogModel(models, slug);
   const caps = selectedModel?.capabilities ?? EMPTY_CAPABILITIES;
   if (includePlanAgent) {
     return caps;

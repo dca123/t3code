@@ -17,8 +17,10 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { findCatalogModel } from "@t3tools/shared/model";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
@@ -34,6 +36,11 @@ const layerTest = Layer.mergeAll(
   IdAllocator.layer,
   McpProviderSessions.layer,
   ProviderLatestVersions.layer,
+  Layer.succeed(ModelCatalog.ModelCatalog, {
+    current: () => Effect.undefined,
+    bundled: () => undefined,
+    refreshInBackground: Effect.void,
+  }),
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make(() => Effect.die("Unexpected HTTP")),
@@ -273,7 +280,7 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
   );
 
   it.effect.each([true, false])(
-    "shares thinking defaults only between the active model and Pi default, known=%s",
+    "names the model Pi starts with instead of a separate default, known=%s",
     (known) =>
       Effect.gen(function* () {
         const { spawner } = yield* makePiSpawner({
@@ -292,9 +299,11 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
         );
         yield* instance.snapshot.refresh;
         const snapshot = yield* instance.snapshot.getSnapshot;
-        const alias = snapshot.models.find((model) => model.slug === "default");
-        if (known) assert.include(alias?.name, "Test Model");
-        else assert.equal(alias?.name, "Pi default");
+        const alias = findCatalogModel(snapshot.models, "default");
+        assert.deepEqual(
+          [alias?.slug, alias?.name],
+          known ? ["test/model", "Test Model"] : ["default", "Pi default"],
+        );
         assert.deepEqual(
           snapshot.models.map((model) => [
             model.slug,
@@ -305,7 +314,7 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
             ),
           ]),
           [
-            ["default", known ? ["high"] : []],
+            ...(known ? [] : [["default", []]]),
             ["test/model", known ? ["high"] : []],
             ["other/model", []],
             ["test/other", []],

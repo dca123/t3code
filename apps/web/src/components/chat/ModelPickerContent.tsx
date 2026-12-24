@@ -9,7 +9,7 @@ import {
   type ResolvedKeybindingsConfig,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts/keybindings";
-import { modelDisplayName } from "@t3tools/shared/model";
+import { findCatalogModel, modelDisplayName } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import {
   formatProviderUpdateRequiredNotice,
@@ -133,7 +133,7 @@ export function resolveModelPickerSelectedModel(input: {
       availableModels.find((option) => option.isDefault)
     );
   }
-  return input.options.find((option) => option.slug === input.model);
+  return findCatalogModel(input.options, input.model);
 }
 
 function shouldIncludeModelPickerOption(input: {
@@ -520,7 +520,14 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const favoritesOnly = favoritesOnlyChoice ?? favoriteModels.length > 0;
   // Search reaches every model, so one that is not a favorite can still be found.
   const filterFavorites = props.composerOnly && favoritesOnly && !isSearching;
-  const candidates = filterFavorites ? favoriteModels : flatModels;
+  // The current model stays listed, or the picker would open with nothing selected.
+  const candidates = filterFavorites
+    ? flatModels.filter(
+        (model) =>
+          favoriteModels.includes(model) ||
+          selectedModelKeySet.has(modelPickerModelKey(model.instanceId, model.slug)),
+      )
+    : flatModels;
   const visibleModels = isSearching
     ? rankModelPickerSearch(candidates, searchQuery, (model) => ({
         ...model,

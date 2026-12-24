@@ -18,7 +18,7 @@ import type { PiSettings } from "../settings.ts";
 import { makePiRpcConnection, piRecordField, piRecordString, resolvePiModelSlug } from "./rpc.ts";
 import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
-import { isPiThinkingLevel } from "./modelCapabilities.ts";
+import { isPiThinkingLevel, PI_INHERIT_MODEL_SLUG } from "./modelCapabilities.ts";
 import { runPiVersionCommand } from "./status.ts";
 
 const PI_TIMEOUT_MS = 180_000;
@@ -38,14 +38,18 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
   piSettings: PiSettings,
   environment: NodeJS.ProcessEnv = process.env,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
+  defaultThinkingLevel: (model: string) => Effect.Effect<string | undefined> = () =>
+    Effect.undefined,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
   const runPiJson: TextGenerationOperations.Runner = Effect.fn("PiTextGeneration.runPiJson")(
     function* (request) {
       const { operation, cwd, prompt, modelSelection } = request;
-      const thinking = getModelSelectionStringOptionValue(modelSelection, "thinking");
-      if (thinking !== undefined && isPiThinkingLevel(thinking)) {
+      const selectedThinking = getModelSelectionStringOptionValue(modelSelection, "thinking");
+      const thinking = selectedThinking ?? (yield* defaultThinkingLevel(modelSelection.model));
+      // A default is known only after the status check accepted this Pi version.
+      if (selectedThinking !== undefined && isPiThinkingLevel(selectedThinking)) {
         const output = yield* runPiVersionCommand(piSettings, environment, cwd).pipe(
           Effect.timeoutOption(4_000),
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -92,7 +96,7 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
         env: launch.env,
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
-      if (modelSelection.model !== "default") {
+      if (modelSelection.model !== PI_INHERIT_MODEL_SLUG) {
         // Reject unusable custom slugs; silently using Pi's default would misreport the requested model.
         const inventory = yield* connection
           .request({ type: "get_available_models" })

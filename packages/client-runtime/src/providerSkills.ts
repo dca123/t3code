@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
 import type { ProjectReadFileResult } from "@t3tools/contracts/project";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts/orchestrationV2";
@@ -236,11 +237,24 @@ export function resolveProvidersForCwd<P extends ServerProvider>(
       session.status !== "stopped" &&
       session.status !== "error"
     ) {
+      // The live session keeps the default it started with, so the alias follows that model.
+      const alias = DEFAULT_MODEL_BY_PROVIDER[provider.driver];
+      if (!alias || !models.some((model) => model.slug === sessionDefault.slug)) {
+        return { ...provider, models };
+      }
       return {
         ...provider,
-        models: models.map((model) =>
-          model.slug === sessionDefault.slug ? { ...model, ...sessionDefault } : model,
-        ),
+        models: models.map((model) => {
+          const aliases = model.aliases?.filter((name) => name !== alias) ?? [];
+          if (model.slug !== sessionDefault.slug) {
+            return model.aliases?.includes(alias) ? { ...model, aliases } : model;
+          }
+          return {
+            ...model,
+            ...sessionDefault,
+            ...(model.slug === alias ? {} : { aliases: [...aliases, alias] }),
+          };
+        }),
       };
     }
     return models === provider.models ? provider : { ...provider, models };

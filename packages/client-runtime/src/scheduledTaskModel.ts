@@ -7,7 +7,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { resolveReportedProviderEnabled, type ServerSettings } from "@t3tools/contracts/settings";
-import { normalizeSelectionOptions } from "@t3tools/shared/model";
+import { findCatalogModel, normalizeSelectionOptions } from "@t3tools/shared/model";
 import {
   resolveProjectSettings,
   type LegacyProjectSettingsFields,
@@ -21,10 +21,7 @@ export type ScheduledTaskModelSource = {
 
 /** A saved selection can name a model by an alias, such as Antigravity's default. */
 function findModel(provider: ServerProvider, model: string) {
-  return (
-    provider.models.find((candidate) => candidate.slug === model) ??
-    provider.models.find((candidate) => candidate.aliases?.includes(model))
-  );
+  return findCatalogModel(provider.models, model);
 }
 
 /**

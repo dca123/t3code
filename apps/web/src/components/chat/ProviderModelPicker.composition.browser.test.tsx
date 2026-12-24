@@ -159,12 +159,15 @@ it("uses the environment's composer order for equivalent Opus routes without ove
     [antigravity, [antigravityModel, exactOpusModel]],
   ]);
   const pick = vi.fn();
-  const picker = (environmentId: EnvironmentId) => (
+  const picker = (
+    environmentId: EnvironmentId,
+    active = { instanceId, model: codexModel.slug },
+  ) => (
     <AppAtomRegistryProvider>
       <ProviderModelPicker
         environmentId={environmentId}
-        activeInstanceId={instanceId}
-        model={codexModel.slug}
+        activeInstanceId={active.instanceId}
+        model={active.model}
         lockedProvider={null}
         instanceEntries={entries}
         modelOptionsByInstance={modelOptionsByInstance}
@@ -274,6 +277,11 @@ it("uses the environment's composer order for equivalent Opus routes without ove
     }),
   );
   await expect.element(firstOption).toHaveAccessibleName(otherPiModel.name);
+  await screen.rerender(
+    picker(antigravityFirst, { instanceId: antigravity, model: antigravityModel.slug }),
+  );
+  await expect.element(page.getByRole("option", { name: antigravityRoute })).toBeVisible();
+  await screen.rerender(picker(antigravityFirst));
   await onlyFavorites.click();
   await expect.element(page.getByRole("option", { name: antigravityRoute })).toBeVisible();
   await userEvent.keyboard("{Escape}");

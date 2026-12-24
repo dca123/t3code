@@ -1,4 +1,4 @@
-import { modelDisplayName } from "@t3tools/shared/model";
+import { findCatalogModel, modelDisplayName } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -44,9 +44,7 @@ export function ThreadChipHoverCard(props: {
     (providers) =>
       instanceId ? (providers.find((entry) => entry.instanceId === instanceId) ?? null) : null,
   );
-  const model = shell
-    ? provider?.models.find((entry) => entry.slug === shell.modelSelection.model)
-    : undefined;
+  const model = shell ? findCatalogModel(provider?.models, shell.modelSelection.model) : undefined;
   const modelLabel = model ? modelDisplayName(model) : shell?.modelSelection.model.trim();
   return (
     <ThreadHoverCard

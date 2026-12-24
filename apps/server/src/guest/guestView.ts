@@ -1,3 +1,4 @@
+import { findCatalogModel } from "@t3tools/shared/model";
 import type { GuestShareView, GuestThreadModel } from "@t3tools/contracts/guestStream";
 import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import type { ServerProvider } from "@t3tools/contracts/server";
@@ -8,7 +9,7 @@ export function guestThreadModel(
   providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver" | "models">>,
 ): GuestThreadModel {
   const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
-  const model = provider?.models.find((candidate) => candidate.slug === selection.model);
+  const model = findCatalogModel(provider?.models, selection.model);
   return {
     driver: provider?.driver ?? null,
     name: model?.name ?? selection.model,

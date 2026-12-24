@@ -7,6 +7,7 @@ import type {
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
 import {
+  findCatalogModel,
   DEFAULT_VARIANT_CHOICE_ID,
   getModelSelectionStringOptionValue,
   getProviderOptionCurrentValue,
@@ -147,7 +148,7 @@ export function resolveModelSwitchLabel(
   if (change === null) return null;
   const nameOf = (selection: ModelSelection) => {
     const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
-    const model = provider?.models.find((candidate) => candidate.slug === selection.model);
+    const model = findCatalogModel(provider?.models, selection.model);
     return model ? modelDisplayName(model) : selection.model;
   };
   const describe = (selection: ModelSelection, effort: string | undefined) =>
@@ -160,7 +161,7 @@ function resolveEffort(
   selection: ModelSelection,
   models: ReadonlyArray<ServerProviderModel> | undefined,
 ): { readonly value: string; readonly label: string } | undefined {
-  const model = models?.find((candidate) => candidate.slug === selection.model);
+  const model = findCatalogModel(models, selection.model);
   if (model === undefined) {
     const value = REASONING_EFFORT_OPTION_IDS.map((id) =>
       getModelSelectionStringOptionValue(selection, id),

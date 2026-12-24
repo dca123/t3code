@@ -1,4 +1,4 @@
-import { modelDisplayName } from "@t3tools/shared/model";
+import { findCatalogModel, modelDisplayName } from "@t3tools/shared/model";
 import { T, Var, msg, useGT, useMessages, type Msg } from "gt-react";
 import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
@@ -899,9 +899,7 @@ function HandoffEndpoint(props: {
   const showBadge = entry !== undefined && shouldShowInstanceBadge(entry, props.entries);
   const model = props.model?.trim();
   const providerModel =
-    model === undefined || model.length === 0
-      ? undefined
-      : entry?.models.find((candidate) => candidate.slug === model);
+    model === undefined || model.length === 0 ? undefined : findCatalogModel(entry?.models, model);
   const label =
     providerModel !== undefined
       ? modelDisplayName(providerModel)

@@ -29,7 +29,10 @@ import type { PiAdapterDriverEnv } from "./adapter.ts";
 import { PiProviderCapabilities } from "./capabilities.ts";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import { watchDirectoryPath } from "@t3tools/shared/watchDirectoryReplacements";
-import { EMPTY_PI_MODEL_CAPABILITIES } from "./modelCapabilities.ts";
+import { EMPTY_PI_MODEL_CAPABILITIES, piDefaultThinkingLevel } from "./modelCapabilities.ts";
+import { readRecommendedThinking } from "./recommendedThinking.ts";
+import { findCatalogModel } from "@t3tools/shared/model";
+import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import { ProviderDriverError } from "@t3tools/provider-core/server/errors";
 import {
   buildInitialPiProviderSnapshot,
@@ -211,6 +214,7 @@ export type PiDriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem
   | HttpClient.HttpClient
+  | ModelCatalog.ModelCatalog
   | ProviderLatestVersions.ProviderLatestVersions
   | Path.Path;
 
@@ -254,6 +258,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
     const httpClient = yield* HttpClient.HttpClient;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
     const host = yield* ProviderHost.ProviderHost;
+    const modelCatalog = yield* ModelCatalog.ModelCatalog;
     // Pi runs extensions' session_start in its cwd; the server's cwd is $HOME on packaged desktop.
     const probeCwd = pathService.join(host.paths.providerStatusCacheDir, "pi-status-probe");
     const processEnv = yield* mergeProviderInstanceEnvironment(environment);
@@ -285,43 +290,22 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
       ),
     );
 
-    const orchestrationAdapter = yield* makeLazyProviderAdapter({
-      instanceId,
-      driver: DRIVER_KIND,
-      getCapabilities: () => Effect.succeed(PiProviderCapabilities),
-      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
-      loadModule: () => import("./adapter.ts"),
-      create: ({ PiAdapterDriver }) =>
-        PiAdapterDriver.create({
-          instanceId,
-          displayName,
-          accentColor,
-          environment,
-          enabled,
-          config: effectiveConfig,
-        }),
-    });
-    const textGeneration = yield* makeLazyProviderTextGeneration({
-      driver: DRIVER_KIND,
-      load: Effect.promise(() => import("./textGeneration.ts")).pipe(
-        Effect.flatMap(({ makePiTextGeneration }) =>
-          makePiTextGeneration(effectiveConfig, processEnv, host.compatibility),
-        ),
-      ),
-    });
-
-    const checkProvider = fileSystem
-      .makeDirectory(probeCwd, { recursive: true })
-      .pipe(
-        Effect.ignore,
-        Effect.andThen(
-          checkPiProviderStatus(effectiveConfig, processEnv, probeCwd, host.compatibility),
-        ),
-        Effect.map(stampIdentity),
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, pathService),
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    const checkProvider = Effect.gen(function* () {
+      yield* fileSystem.makeDirectory(probeCwd, { recursive: true }).pipe(Effect.ignore);
+      return yield* checkPiProviderStatus(
+        effectiveConfig,
+        processEnv,
+        probeCwd,
+        host.compatibility,
+        yield* readRecommendedThinking(processEnv),
       );
+    }).pipe(
+      Effect.map(stampIdentity),
+      Effect.provideService(ModelCatalog.ModelCatalog, modelCatalog),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, pathService),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    );
 
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
     const snapshot = yield* makeManagedServerProvider<ProviderSnapshotSettings<PiSettings>>({
@@ -357,6 +341,43 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
           }),
       ),
     );
+
+    const defaultThinkingLevel = (model: string) =>
+      snapshot.getSnapshot.pipe(
+        Effect.map(({ models }) =>
+          piDefaultThinkingLevel(findCatalogModel(models, model)?.capabilities),
+        ),
+      );
+    const orchestrationAdapter = yield* makeLazyProviderAdapter({
+      instanceId,
+      driver: DRIVER_KIND,
+      getCapabilities: () => Effect.succeed(PiProviderCapabilities),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      loadModule: () => import("./adapter.ts"),
+      create: ({ PiAdapterDriver }) =>
+        PiAdapterDriver.create({
+          instanceId,
+          displayName,
+          accentColor,
+          environment,
+          enabled,
+          config: effectiveConfig,
+          defaultThinkingLevel,
+        }),
+    });
+    const textGeneration = yield* makeLazyProviderTextGeneration({
+      driver: DRIVER_KIND,
+      load: Effect.promise(() => import("./textGeneration.ts")).pipe(
+        Effect.flatMap(({ makePiTextGeneration }) =>
+          makePiTextGeneration(
+            effectiveConfig,
+            processEnv,
+            host.compatibility,
+            defaultThinkingLevel,
+          ),
+        ),
+      ),
+    });
 
     if (enabled) {
       yield* piCatalogChanges(processEnv).pipe(

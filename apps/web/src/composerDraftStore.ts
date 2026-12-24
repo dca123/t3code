@@ -62,6 +62,7 @@ import * as Equal from "effect/Equal";
 import * as Effect from "effect/Effect";
 import * as Types from "effect/Types";
 import {
+  findCatalogModel,
   createModelSelection,
   draftModelPickMatchesThread,
   normalizeCustomModelSlug,
@@ -1379,10 +1380,13 @@ function composerModelIdentity(
   instanceId: ProviderInstanceId,
   model: string | undefined,
 ) {
+  const listed = findCatalogModel(
+    input.providers.find((provider) => provider.instanceId === instanceId)?.models,
+    model,
+  );
+  if (listed && !listed.isCustom) return listed.slug;
   const isCustom =
-    input.providers
-      .find((provider) => provider.instanceId === instanceId)
-      ?.models.some((entry) => entry.slug === model && entry.isCustom) ||
+    listed !== undefined ||
     readInstanceCustomModels(input.settings, instanceId, input.selectedProvider).some(
       (entry) => entry.slug === model,
     );

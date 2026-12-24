@@ -7,7 +7,11 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerConfig } from "@t3tools/contracts/server";
-import { getProviderOptionDescriptors, modelDisplayName } from "@t3tools/shared/model";
+import {
+  findCatalogModel,
+  getProviderOptionDescriptors,
+  modelDisplayName,
+} from "@t3tools/shared/model";
 
 export type ModelOption = {
   readonly key: string;
@@ -38,10 +42,7 @@ type Provider = ServerConfig["providers"][number];
 
 /** A saved selection can name a model by an alias, such as Antigravity's default. */
 function findSelectedModel(provider: Provider | undefined, model: string) {
-  return (
-    provider?.models.find((candidate) => candidate.slug === model) ??
-    provider?.models.find((candidate) => candidate.aliases?.includes(model))
-  );
+  return findCatalogModel(provider?.models, model);
 }
 
 /**

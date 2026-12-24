@@ -62,7 +62,7 @@ function useCitationSourceLinkProps(citation: AssistantCitation) {
   };
 }
 
-// Send is optional and both labels are translated. Measure Save before placing it under the click.
+// The label is translated, so measure Save before placing it under the click.
 function saveOffset(popup: HTMLElement | null) {
   const save = popup?.querySelector("[data-citation-save]");
   if (!popup || !save) return null;
@@ -248,7 +248,6 @@ export function AssistantCitationChip({
     speechTarget?: AssistantCitationSpeechTarget | undefined;
     onOpenChange: (open: boolean) => void;
     onCancel?: () => void;
-    onDelete?: () => void;
     onSave: (comment: string) => boolean;
     onSaveAndSend?: (comment: string) => boolean;
     onDraftChange?: (comment: string) => void;
@@ -390,7 +389,7 @@ export function AssistantCitationChip({
         <Popover
           open={commentEditor.open && !voiceSetupOpen}
           onOpenChange={(open, eventDetails) => {
-            // onCancel exists only for a just-added citation; Escape undoes it like the Cancel button.
+            // onCancel exists only for a just-added citation; Escape undoes it.
             if (!open && eventDetails.reason === "escape-key" && commentEditor.onCancel) {
               commentEditor.onCancel();
               return;
@@ -473,7 +472,6 @@ export function AssistantCitationChip({
                 key={serializeAssistantCitation(citation)}
                 citation={citation}
                 inputRef={commentInputRef}
-                {...(commentEditor.onDelete ? { onDelete: commentEditor.onDelete } : {})}
                 editorRef={editorRef}
                 speechTarget={commentEditor.speechTarget}
                 onVoiceSetupOpenChange={setVoiceSetupOpen}
