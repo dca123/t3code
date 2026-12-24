@@ -59,7 +59,13 @@ function fork({
     },
   };
   return {
-    publish: () => publishRelease(api, { version: "0.1.17", commit, assets: [zip, manifest] }),
+    publish: () =>
+      publishRelease(api, {
+        version: "0.1.17",
+        commit,
+        notes: "What changed",
+        assets: [zip, manifest],
+      }),
     state: () => ({ tagRef, releases, latest, assets, writes }),
   };
 }
@@ -79,7 +85,11 @@ describe("fork stable publication", () => {
         {
           method: "POST",
           path: "/releases",
-          data: expect.objectContaining({ draft: true, make_latest: "false" }),
+          data: expect.objectContaining({
+            draft: true,
+            make_latest: "false",
+            body: "What changed",
+          }),
         },
         { method: "PATCH", path: "/releases/17", data: { draft: false, make_latest: "true" } },
       ]),

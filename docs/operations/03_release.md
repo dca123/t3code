@@ -27,6 +27,19 @@ The desktop updater takes the higher version from GitHub's `releases.atom` and t
 - **Atom warning.** Older installs rely on the first nightly among GitHub's ten most recent tags. GitHub can lag just after publication. If the warning persists, inspect the tags in the job log. Only remove confirmed stray tags. Converting a release to a draft leaves its tag in place.
 - **To pull a bad nightly:** delete its release and tag, run `gh release delete-asset update-feed nightly.json` (so installs fall back until the next tick rewrites it), and move npm's `nightly` dist-tag back with `npm dist-tag add t3@<last-good> nightly`.
 
+## Fork macOS releases
+
+`dca123/t3code` releases are built on the Personal Mac and signed on `work_mac`, so the signing key stays there. Push the commit to the fork's `main`, then run:
+
+```sh
+node scripts/fork-distribution/release-local.mjs 0.1.28 --notes /path/to/notes.md
+```
+
+- `--dry-run` instead of `--notes` builds, signs and verifies without publishing.
+- Rerun the same command after a failure. It reuses finished stages in `~/Library/Caches/t3-fork-release` and completes a partial draft.
+- If `main` moved, publishing stops. Rerun to build the new commit. If a draft for the old commit exists, choose the next version or delete that draft first.
+- `fork-desktop.yml` is the manual fallback. GitHub often has no macOS runner free, and its job is cancelled after about 15 minutes. Never run both for one version.
+
 ## T3 Connect relay deployment
 
 `.github/workflows/deploy-relay.yml` deploys Alchemy stage `prod` on every push to `main`. See [infra/relay/README.md](../../infra/relay/README.md#deployment-ci) for required variables/secrets. Keep `.env.example` in sync with `production` public identifiers so preview builds work off non-`main` branches. After editing a secret/variable, manually run **Deploy T3 Connect relay** (with `force` unchecked).

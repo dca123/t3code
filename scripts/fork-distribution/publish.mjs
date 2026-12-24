@@ -25,7 +25,7 @@ function compareVersions(left, right) {
   return 0;
 }
 
-function github(token) {
+export function github(token) {
   async function request(url, { method = "GET", headers, body, optional, download } = {}) {
     const response = await fetch(url, {
       method,
@@ -93,7 +93,7 @@ async function checkAssets(api, id, expected) {
   return [...missing.values()];
 }
 
-export async function publishRelease(api, { version, commit, assets }) {
+export async function publishRelease(api, { version, commit, assets, notes }) {
   const tag = `v${version}`;
   const ref = `refs/tags/${tag}`;
   const target = stableVersion(tag);
@@ -166,6 +166,7 @@ export async function publishRelease(api, { version, commit, assets }) {
       draft: true,
       prerelease: false,
       make_latest: "false",
+      ...(notes === undefined ? {} : { body: notes }),
     });
     assertRelease(release);
     requireThat(release.draft, `Expected a draft release for ${tag}`);
@@ -219,6 +220,13 @@ async function localAsset(dir, name, contentType) {
   const hash = NodeCrypto.createHash("sha256");
   for await (const chunk of NodeFS.createReadStream(file)) hash.update(chunk);
   return { name, file, contentType, size: stat.size, digest: `sha256:${hash.digest("hex")}` };
+}
+
+export function releaseAssets(dir, version) {
+  return Promise.all([
+    localAsset(dir, `T3-Code-${version}-mac-arm64.zip`, "application/zip"),
+    localAsset(dir, "latest-mac.yml", "application/yaml"),
+  ]);
 }
 
 async function main() {
@@ -292,10 +300,7 @@ async function main() {
       ],
       { env, stdio: "inherit" },
     );
-    const [zip, manifest] = await Promise.all([
-      localAsset(releaseDir, `T3-Code-${version}-mac-arm64.zip`, "application/zip"),
-      localAsset(releaseDir, "latest-mac.yml", "application/yaml"),
-    ]);
+    const [zip, manifest] = await releaseAssets(releaseDir, version);
     requireThat(
       zip.digest === `sha256:${zipSHA256}` && manifest.digest === `sha256:${manifestSHA256}`,
       "Downloaded release files differ from the files verified by the signer",
