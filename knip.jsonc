@@ -35,6 +35,8 @@
       "entry": [
         // Run directly to publish fork macOS releases.
         "fork-distribution/release-local.mjs",
+        // release-local.mjs runs this by path from the release checkout.
+        "fork-distribution/mac.mjs",
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
         "knip-schemas.ts",
