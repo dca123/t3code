@@ -4,33 +4,17 @@ umask 077
 
 fail() { printf 'sign-mac: %s\n' "$*" >&2; exit 1; }
 
-[[ $# == 1 ]] || fail 'usage: sign-mac.sh <app-path>'
+[[ $# == 2 ]] || fail 'usage: sign-mac.sh <app-path> <identity-sha1>'
 [[ $(/usr/bin/uname -s) == Darwin ]] || fail 'macOS is required'
-[[ -n ${T3_FORK_SIGNING_P12:-} && -n ${T3_FORK_SIGNING_PASSWORD_FILE:-} ]] ||
-  fail 'set T3_FORK_SIGNING_P12 and T3_FORK_SIGNING_PASSWORD_FILE to files outside the app'
-
 app=${1%/}
 [[ $app == *.app && ! -L $app && -f $app/Contents/Info.plist ]] ||
   fail 'expected a packaged .app directory'
 app=$(/usr/bin/readlink -f -- "$app")
-credentials=()
-for input in "$T3_FORK_SIGNING_P12" "$T3_FORK_SIGNING_PASSWORD_FILE"; do
-  [[ -f $input && -r $input ]] || fail 'a signing input is missing or unreadable'
-  resolved=$(/usr/bin/readlink -f -- "$input")
-  case $resolved in
-    "$app"/*) fail 'signing inputs must not be inside the app' ;;
-  esac
-  credentials+=("$resolved")
-done
-
-source_dir=$(CDPATH= cd -- "$(/usr/bin/dirname -- "$0")" && pwd -P)
+identity=$2
 tmp=$(/usr/bin/mktemp -d /tmp/t3-fork-sign.XXXXXXXX)
 trap '/bin/rm -rf -- "$tmp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-
-/usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Werror \
-  -framework Foundation -framework Security "$source_dir/sign-mac.m" -o "$tmp/sign"
 
 # Electron keeps some native code outside the directories codesign walks with --deep.
 /usr/bin/find -d "$app" \( \
@@ -49,5 +33,5 @@ while IFS= read -r -d '' path; do
   paths+=("$path")
 done < "$tmp/paths"
 
-"$tmp/sign" "${credentials[@]}" "${paths[@]}"
+/usr/bin/codesign --force --timestamp=none --sign "$identity" "${paths[@]}"
 /usr/bin/codesign --verify --deep --strict --all-architectures --verbose=2 "$app"

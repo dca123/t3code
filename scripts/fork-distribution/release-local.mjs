@@ -7,12 +7,13 @@ import * as NodeUtil from "node:util";
 
 import { github, publishRelease, releaseAssets } from "./publish.mjs";
 
-const usage =
-  "Usage: release-local.mjs <version> (--notes <file> | --dry-run) [--commit <sha>] [--sign-host <ssh-host>]";
+const usage = "Usage: release-local.mjs <version> (--notes <file> | --dry-run) [--commit <sha>]";
 const repository = "dca123/t3code";
 const remoteUrl = `https://github.com/${repository}.git`;
 const repoRoot = NodeURL.fileURLToPath(new URL("../../", import.meta.url));
 const home = NodeOS.homedir();
+// SHA-1 of the personal Apple Development certificate; mac.mjs pins the same one by SHA-256.
+const signingIdentity = "27707429A03B66D450168A8785E2ABFE133067FB";
 const cacheRoot = NodePath.join(home, "Library/Caches/t3-fork-release");
 
 function requireThat(condition, message) {
@@ -38,7 +39,6 @@ function parseArgs() {
       notes: { type: "string" },
       commit: { type: "string" },
       "dry-run": { type: "boolean", default: false },
-      "sign-host": { type: "string", default: "work_mac" },
     },
   });
   const [version] = positionals;
@@ -47,7 +47,6 @@ function parseArgs() {
     usage,
   );
   requireThat(values["dry-run"] !== (values.notes !== undefined), usage);
-  requireThat(/^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/.test(values["sign-host"]), "Invalid signing host");
   const notes = values.notes && NodeFS.readFileSync(values.notes, "utf8").trim();
   requireThat(values["dry-run"] || notes, "Release notes are empty");
   return {
@@ -55,7 +54,6 @@ function parseArgs() {
     notes,
     commit: values.commit,
     dryRun: values["dry-run"],
-    host: values["sign-host"],
   };
 }
 
@@ -79,58 +77,11 @@ function takeLock() {
   requireThat(status === 0, "Another local fork release is running");
 }
 
-function requireNoWorkflowRun() {
-  const runs = JSON.parse(
-    output("gh", [
-      "run",
-      "list",
-      "--repo",
-      repository,
-      "--workflow",
-      "fork-desktop.yml",
-      "--limit",
-      "20",
-      "--json",
-      "status,url",
-    ]),
-  );
-  const active = runs.find((entry) => entry.status !== "completed");
-  requireThat(!active, `A GitHub release run is active: ${active?.url}`);
-}
-
-function ssh(host, script, args = [], options = {}) {
-  const { input = script, command = `bash -s -- ${args.join(" ")}`, ...rest } = options;
-  return NodeChildProcess.execFileSync(
-    "ssh",
-    ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", host, command],
-    {
-      encoding: "utf8",
-      input,
-      stdio: ["pipe", "pipe", "inherit"],
-      maxBuffer: 64 * 1024 ** 2,
-      ...rest,
-    },
-  ).trim();
-}
-
-const remoteNode = `
-set -euo pipefail
-PATH="$HOME/Library/Application Support/fnm/aliases/default/bin:$HOME/.vite-plus/bin:/opt/homebrew/bin:$PATH"
-`;
-
-function checkSigner(host) {
-  ssh(
-    host,
-    `${remoteNode}
-fail() { echo "signing host: $*" >&2; exit 1; }
-[[ $(node -p 'process.platform + process.arch') == darwinarm64 ]] || fail 'arm64 Node is missing'
-xcrun --find clang >/dev/null || fail 'Xcode command line tools are missing'
-[[ -x /usr/bin/trash ]] || fail '/usr/bin/trash is missing'
-for name in t3-fork-signing.p12 keychain-password; do
-  [[ -r $HOME/.config/t3-fork-signing/$name ]] || fail "$name is missing"
-done
-(( $(df -g "$HOME" | awk 'NR == 2 { print $4 }') >= 5 )) || fail 'less than 5 GB free'
-`,
+function checkSigner() {
+  const identities = output("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"]);
+  requireThat(
+    identities.includes(signingIdentity),
+    "This Mac does not have the fork signing key. See docs/operations/03_release.md",
   );
 }
 
@@ -229,53 +180,29 @@ function buildEnvironment(checkout) {
   return env;
 }
 
-function sign({ host, checkout, handoff, release, version, commit }) {
-  const sources = NodeChildProcess.execFileSync(
-    "git",
-    ["archive", commit, "scripts/fork-distribution", "scripts/fork-release", ".env.example"],
-    { cwd: checkout, maxBuffer: 64 * 1024 ** 2 },
-  );
-  const remote = ssh(host, "umask 077; mktemp -d /tmp/t3-fork-release.XXXXXXXX\n");
-  requireThat(
-    /^\/tmp\/t3-fork-release\.[A-Za-z0-9]+$/.test(remote),
-    "Unexpected signing directory",
-  );
+function sign({ mac, checkout, handoff, release, version, commit, work }) {
+  const staging = NodeFS.mkdtempSync(NodePath.join(work, "sign-"));
   try {
-    ssh(host, "", [], {
-      command: `mkdir ${remote}/src && tar -xf - -C ${remote}/src`,
-      input: sources,
-    });
-    run("scp", ["-q", "-o", "BatchMode=yes", "-r", handoff, `${host}:${remote}/handoff`]);
-    const log = ssh(
-      host,
-      `${remoteNode}
-work=$1 version=$2 commit=$3
-cd "$work/src"
-node scripts/fork-distribution/mac.mjs prepare-local-handoff "$work/handoff" "$version" "$commit" "$work/app"
-apps=("$work/app/"*.app)
-T3_FORK_SIGNING_P12="$HOME/.config/t3-fork-signing/t3-fork-signing.p12" \\
-  T3_FORK_SIGNING_PASSWORD_FILE="$HOME/.config/t3-fork-signing/keychain-password" \\
-  /bin/bash scripts/fork-release/sign-mac.sh "\${apps[0]}" >"$work/sign.log" 2>&1 ||
-  { tail -n 20 "$work/sign.log" >&2; exit 1; }
-node scripts/fork-distribution/mac.mjs package-signed "\${apps[0]}" "$version" "$commit" "$work/release"
-`,
-      [remote, version, commit],
-    );
-    console.log(log);
-    const partial = NodeFS.mkdtempSync(`${release}.partial-`);
-    run("scp", ["-q", "-o", "BatchMode=yes", "-r", `${host}:${remote}/release`, partial]);
-    NodeFS.renameSync(NodePath.join(partial, "release"), release);
-    NodeFS.rmdirSync(partial);
+    const stage = NodePath.join(staging, "app");
+    run(process.execPath, [mac, "prepare-local-handoff", handoff, version, commit, stage]);
+    const [name] = NodeFS.readdirSync(stage);
+    const app = NodePath.join(stage, name);
+    run("/bin/bash", [
+      NodePath.join(checkout, "scripts/fork-release/sign-mac.sh"),
+      app,
+      signingIdentity,
+    ]);
+    run(process.execPath, [mac, "package-signed", app, version, commit, release]);
   } finally {
-    ssh(host, `/usr/bin/trash ${remote}\n`);
+    run("/usr/bin/trash", [staging]);
   }
 }
 
 async function main() {
-  const { version, notes, commit: requested, dryRun, host } = parseArgs();
+  const { version, notes, commit: requested, dryRun } = parseArgs();
   takeLock();
 
-  step("Checking the source, GitHub and the signing host");
+  step("Checking the source, GitHub and the signing key");
   const api = github(output("gh", ["auth", "token"]));
   const commit = resolveCommit(requested, dryRun);
   const published = await api.read(`/releases/tags/v${version}`, true);
@@ -287,8 +214,7 @@ async function main() {
     step(`Already published: ${published.html_url}`);
     return;
   }
-  requireNoWorkflowRun();
-  checkSigner(host);
+  checkSigner();
 
   // Each finished stage is renamed into place, so a rerun resumes after the last complete one.
   const work = NodePath.join(cacheRoot, `${version}-${commit}`);
@@ -307,8 +233,8 @@ async function main() {
       run("vp", ["install", "--frozen-lockfile"], { cwd: checkout, env });
       run("node", [mac, "build", version, handoff], { cwd: checkout, env });
     }
-    step(`Signing on ${host}`);
-    sign({ host, checkout, handoff, release, version, commit });
+    step("Signing");
+    sign({ mac, checkout, handoff, release, version, commit, work });
   }
   step("Verifying the signed release on this Mac");
   run(process.execPath, [mac, "verify-release", release, version, commit]);

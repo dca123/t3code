@@ -56,6 +56,7 @@ export type T3McpToolSummaryAction =
   | "environment-link"
   | "environment-unlink"
   | "environment-update"
+  | "app-update"
   | "theme-read"
   | "theme-set"
   | "widget-set"
@@ -456,6 +457,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Update", "Updating", "Updated", "environment preferences"],
     "environment-update",
   ),
+  t3_environment_update: tool(["Update", "Updating", "Updated", "T3 Code"], "app-update"),
   t3_model_preferences_read: tool(
     ["Read", "Reading", "Read", "model preferences"],
     "environment-read",

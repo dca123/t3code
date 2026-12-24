@@ -17,6 +17,7 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Schema from "effect/Schema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
+import * as ServerSelfUpdate from "../../../cloud/selfUpdate.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
@@ -103,6 +104,25 @@ const EnvironmentPreferencesTool = Tool.make("t3_environment_preferences_update"
     sourceControlWritingStyle: ServerSettingsPatch.fields.sourceControlWritingStyle,
   }),
   success: Schema.Struct(PreferenceFields),
+}).annotate(Tool.Destructive, true);
+const EnvironmentUpdateTool = Tool.make("t3_environment_update", {
+  ...shared,
+  dependencies: [...shared.dependencies, ServerSelfUpdate.ServerSelfUpdate],
+  description:
+    "Update T3 Code on this machine or a linked one, like the app's Update button. Only when the user asks. Downloads `targetVersion`, then restarts T3 Code there, which interrupts its running turns. Several machines: update linked ones first and this one last. `restarting` is not proof: confirm `serverVersion` with t3_environment_read.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    targetVersion: TrimmedNonEmptyString.annotate({
+      description: "Exact published version, such as 0.1.29.",
+    }),
+  }),
+  success: Schema.Struct({
+    environmentId: ExecutionEnvironmentDescriptor.fields.environmentId,
+    label: Schema.String,
+    previousVersion: Schema.String,
+    targetVersion: Schema.String,
+    status: Schema.Literals(["current", "restarting"]),
+  }),
 }).annotate(Tool.Destructive, true);
 const modelTarget = {
   environmentId: OrchestratorMcpEnvironmentTarget,
@@ -193,6 +213,7 @@ const McpServerUpdateTool = Tool.make("t3_mcp_server_update", {
 export const EnvironmentToolkit = Toolkit.make(
   EnvironmentReadTool,
   EnvironmentPreferencesTool,
+  EnvironmentUpdateTool,
   ModelPreferencesReadTool,
   ModelPreferencesUpdateTool,
   McpServersReadTool,

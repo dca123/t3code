@@ -534,6 +534,8 @@
       }
     ]
   ],
+  "53a6ad0ed3b3491b": [["count", "plural", { "few": ["Zaktualizowano T3 Code ", ["count"], " razy"], "many": ["Zaktualizowano T3 Code ", ["count"], " razy"], "one": ["Zaktualizowano T3 Code ", ["count"], " raz"], "other": ["Zaktualizowano T3 Code ", ["count"], " razy"] }]],
+  "53a7940d92e84492": [["count", "plural", { "few": ["Próbowano zaktualizować T3 Code ", ["count"], " razy"], "many": ["Próbowano zaktualizować T3 Code ", ["count"], " razy"], "one": ["Próbowano zaktualizować T3 Code ", ["count"], " raz"], "other": ["Próbowano zaktualizować T3 Code ", ["count"], " razy"] }]],
   "5c1b76d71d997bd9": [["count", "plural", { "few": ["Sprawdzono motywy ", ["count"], " razy"], "many": ["Sprawdzono motywy ", ["count"], " razy"], "one": ["Sprawdzono motywy ", ["count"], " raz"], "other": ["Sprawdzono motywy ", ["count"], " razy"] }]],
   "1b154eba05367b3e": [["count", "plural", { "few": ["Próbowano sprawdzić motywy ", ["count"], " razy"], "many": ["Próbowano sprawdzić motywy ", ["count"], " razy"], "one": ["Próbowano sprawdzić motywy ", ["count"], " raz"], "other": ["Próbowano sprawdzić motywy ", ["count"], " razy"] }]],
   "bc21d23c12125114": [["count", "plural", { "few": ["Ustawiono motyw ", ["count"], " razy"], "many": ["Ustawiono motyw ", ["count"], " razy"], "one": ["Ustawiono motyw ", ["count"], " raz"], "other": ["Ustawiono motyw ", ["count"], " razy"] }]],
@@ -2577,6 +2579,7 @@
       }
     ]
   ],
+  "26b475cac9491f20": [["status", "select", { "completed": "Zaktualizowano T3 Code", "declined": "Odrzucono aktualizowanie T3 Code", "failed": "Nie udało się zaktualizować T3 Code", "inProgress": "Aktualizowanie T3 Code", "other": "Aktualizowanie T3 Code", "stopped": "Zatrzymano aktualizowanie T3 Code" }]],
   "35b40dd99a4a2512": [["status", "select", { "completed": "Przeczytano motywy", "declined": "Odrzucono czytanie motywów", "failed": "Nie udało się przeczytać motywów", "inProgress": "Czytanie motywów", "other": "Czytanie motywów", "stopped": "Zatrzymano czytanie motywów" }]],
   "77f5e6e1d0b12cc4": [["status", "select", { "completed": "Ustawiono motyw", "declined": "Odrzucono ustawianie motywu", "failed": "Nie udało się ustawić motywu", "inProgress": "Ustawianie motywu", "other": "Ustawianie motywu", "stopped": "Zatrzymano ustawianie motywu" }]],
   "51963f5d0bd9ccdf": [

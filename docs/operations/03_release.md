@@ -29,16 +29,32 @@ The desktop updater takes the higher version from GitHub's `releases.atom` and t
 
 ## Fork macOS releases
 
-`dca123/t3code` releases are built on the Personal Mac and signed on `work_mac`, so the signing key stays there. Push the commit to the fork's `main`, then run:
+One Mac builds, signs and publishes a `dca123/t3code` release. Either Mac can do it once it has the [release setup](#release-setup-for-a-mac). Merge to the fork's `main`, run `vp run check:changed` before that merge (the fork has no CI runners), then:
 
 ```sh
-node scripts/fork-distribution/release-local.mjs 0.1.28 --notes /path/to/notes.md
+node scripts/fork-distribution/release-local.mjs 0.1.29 --notes /path/to/notes.md
 ```
 
-- `--dry-run` instead of `--notes` builds, signs and verifies without publishing.
+- `--dry-run` instead of `--notes` builds, signs and verifies without publishing. Add `--commit <sha>` to try an unmerged commit.
 - Rerun the same command after a failure. It reuses finished stages in `~/Library/Caches/t3-fork-release` and completes a partial draft.
 - If `main` moved, publishing stops. Rerun to build the new commit. If a draft for the old commit exists, choose the next version or delete that draft first.
-- `fork-desktop.yml` is the manual fallback. GitHub often has no macOS runner free, and its job is cancelled after about 15 minutes. Never run both for one version.
+- Release from one Mac at a time. The lock only covers the Mac it runs on.
+
+Install a published release with the sidebar's Update button, or ask an agent to update both machines. The agent calls `t3_environment_update` for the linked Mac first and its own Mac last, then checks `serverVersion` with `t3_environment_read`. Do not write install scripts.
+
+### Signing identity
+
+Releases use a free personal-team Apple Development certificate, pinned in `release-local.mjs` and `mac.mjs`. Its team ID matters: macOS grants keychain access to the team, so later builds keep it. A self-signed certificate has no team, so macOS asks again for every build, and an app waiting on that prompt looks frozen.
+
+macOS only accepts an update that matches the installed app's certificate. After changing certificates, install the first build by hand on each Mac. The current certificate expires on 1 November 2027.
+
+### Release setup for a Mac
+
+- The signing certificate and its private key in the login keychain. Export them from Keychain Access on the Mac that has them as a password-protected `.p12`, import that on the other Mac, then delete the file.
+- Xcode command line tools, Node, `rustup` and Vite+ (`~/.vite-plus/bin/vp`).
+- `gh` signed in as `dca123`.
+
+Run it from a terminal or agent on that Mac. An SSH session cannot use a locked login keychain, so signing and `gh` fail there.
 
 ## T3 Connect relay deployment
 

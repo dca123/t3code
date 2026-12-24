@@ -3363,6 +3363,8 @@
   "81c1f92a33fcdda4": [["count", "plural", { "other": ["環境の設定を ", ["count"], " 回確認しようとしました"] }]],
   "a6d75673728ca8b7": [["count", "plural", { "other": ["環境の設定を ", ["count"], " 回更新しました"] }]],
   "4c021f76b1e2d51b": [["count", "plural", { "other": ["環境の設定を ", ["count"], " 回更新しようとしました"] }]],
+  "53a6ad0ed3b3491b": [["count", "plural", { "other": ["T3 Code を ", ["count"], " 回更新しました"] }]],
+  "53a7940d92e84492": [["count", "plural", { "other": ["T3 Code を ", ["count"], " 回更新しようとしました"] }]],
   "5c1b76d71d997bd9": [["count", "plural", { "other": ["テーマを ", ["count"], " 回確認しました"] }]],
   "1b154eba05367b3e": [["count", "plural", { "other": ["テーマを ", ["count"], " 回確認しようとしました"] }]],
   "bc21d23c12125114": [["count", "plural", { "other": ["テーマを ", ["count"], " 回設定しました"] }]],
@@ -5137,6 +5139,7 @@
     ]
   ],
   "a824388ecd1a8b4d": [["status", "select", { "completed": "環境の設定を更新しました", "declined": "環境の設定の更新は拒否されました", "failed": "環境の設定を更新できませんでした", "inProgress": "環境の設定を更新しています", "other": "環境の設定を更新しています", "stopped": "環境の設定の更新を中止しました" }]],
+  "26b475cac9491f20": [["status", "select", { "completed": "T3 Code を更新しました", "declined": "T3 Code の更新は拒否されました", "failed": "T3 Code を更新できませんでした", "inProgress": "T3 Code を更新しています", "other": "T3 Code を更新しています", "stopped": "T3 Code の更新を中止しました" }]],
   "35b40dd99a4a2512": [["status", "select", { "completed": "テーマを読み取りました", "declined": "テーマの読み取りは拒否されました", "failed": "テーマを読み取れませんでした", "inProgress": "テーマを読み取っています", "other": "テーマを読み取っています", "stopped": "テーマの読み取りを中止しました" }]],
   "77f5e6e1d0b12cc4": [["status", "select", { "completed": "テーマを設定しました", "declined": "テーマの設定は拒否されました", "failed": "テーマを設定できませんでした", "inProgress": "テーマを設定しています", "other": "テーマを設定しています", "stopped": "テーマの設定を中止しました" }]],
   "51963f5d0bd9ccdf": [

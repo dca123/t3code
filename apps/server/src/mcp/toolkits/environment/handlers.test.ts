@@ -13,11 +13,14 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts/settings";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
+import * as ServerSelfUpdate from "../../../cloud/selfUpdate.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as EventSink from "../../../orchestration-v2/EventSink.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
@@ -104,6 +107,7 @@ const layerEnvironment = (
   overrides: {
     readonly consumeSecret?: SecretRequests.SecretRequests["Service"]["consume"];
     readonly settings?: Partial<ServerSettings>;
+    readonly selfUpdate?: ServerSelfUpdate.ServerSelfUpdate["Service"];
   } = {},
 ) => {
   const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
@@ -144,6 +148,13 @@ const layerEnvironment = (
     Layer.provideMerge(
       Layer.mergeAll(
         layerSignIn,
+        Layer.succeed(
+          ServerSelfUpdate.ServerSelfUpdate,
+          overrides.selfUpdate ?? {
+            update: () => Effect.die("unexpected update"),
+            commitDesktopUpdate: () => Effect.die("unexpected install"),
+          },
+        ),
         Layer.succeed(McpInvocationContext.McpInvocationContext, {
           environmentId,
           requestNamespace: "provider:preferences",
@@ -334,6 +345,43 @@ it.effect("t3_mcp_server_update sets how a command server starts, in its own sco
       eager: false,
     });
   }).pipe(Effect.provide(layerEnvironment())),
+);
+
+it.effect("t3_environment_update replies before it installs the prepared desktop update", () =>
+  Effect.gen(function* () {
+    const installed = yield* Deferred.make<string>();
+    yield* Effect.gen(function* () {
+      const toolkit = yield* EnvironmentToolkit;
+      const result = yield* toolkit
+        .handle("t3_environment_update", { targetVersion: "0.1.29" })
+        .pipe(Stream.unwrap, Stream.runCollect);
+      expect(result.at(-1)?.result).toEqual({
+        environmentId,
+        label: "Test",
+        previousVersion: "0.0.0",
+        targetVersion: "0.1.29",
+        status: "restarting",
+      });
+      expect(yield* Deferred.isDone(installed)).toBe(false);
+      yield* TestClock.adjust("3 seconds");
+      expect(yield* Deferred.await(installed)).toBe("prepared-update");
+    }).pipe(
+      Effect.provide(
+        layerEnvironment({
+          selfUpdate: {
+            update: ({ targetVersion }) =>
+              Effect.succeed({
+                targetVersion,
+                method: "desktop-app",
+                desktopUpdateToken: "prepared-update",
+              }),
+            commitDesktopUpdate: (requestId) =>
+              Deferred.succeed(installed, requestId).pipe(Effect.andThen(Effect.never)),
+          },
+        }),
+      ),
+    );
+  }),
 );
 
 it("preferences cuts writing-style instructions at a whole grapheme", () => {

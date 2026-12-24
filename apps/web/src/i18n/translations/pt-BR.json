@@ -381,6 +381,8 @@
   "81c1f92a33fcdda4": [["count", "plural", { "one": ["Tentou verificar as preferências do ambiente ", ["count"], " vez"], "other": ["Tentou verificar as preferências do ambiente ", ["count"], " vezes"] }]],
   "a6d75673728ca8b7": [["count", "plural", { "one": ["Atualizou as preferências do ambiente ", ["count"], " vez"], "other": ["Atualizou as preferências do ambiente ", ["count"], " vezes"] }]],
   "4c021f76b1e2d51b": [["count", "plural", { "one": ["Tentou atualizar as preferências do ambiente ", ["count"], " vez"], "other": ["Tentou atualizar as preferências do ambiente ", ["count"], " vezes"] }]],
+  "53a6ad0ed3b3491b": [["count", "plural", { "one": ["Atualizou o T3 Code ", ["count"], " vez"], "other": ["Atualizou o T3 Code ", ["count"], " vezes"] }]],
+  "53a7940d92e84492": [["count", "plural", { "one": ["Tentou atualizar o T3 Code ", ["count"], " vez"], "other": ["Tentou atualizar o T3 Code ", ["count"], " vezes"] }]],
   "5c1b76d71d997bd9": [["count", "plural", { "one": ["Verificou os temas ", ["count"], " vez"], "other": ["Verificou os temas ", ["count"], " vezes"] }]],
   "1b154eba05367b3e": [["count", "plural", { "one": ["Tentou verificar os temas ", ["count"], " vez"], "other": ["Tentou verificar os temas ", ["count"], " vezes"] }]],
   "bc21d23c12125114": [["count", "plural", { "one": ["Definiu o tema ", ["count"], " vez"], "other": ["Definiu o tema ", ["count"], " vezes"] }]],
@@ -2141,6 +2143,7 @@
       }
     ]
   ],
+  "26b475cac9491f20": [["status", "select", { "completed": "Atualizou o T3 Code", "declined": "Recusou-se a atualizar o T3 Code", "failed": "Falha ao atualizar o T3 Code", "inProgress": "Atualizando o T3 Code", "other": "Atualizando o T3 Code", "stopped": "Parou de atualizar o T3 Code" }]],
   "35b40dd99a4a2512": [["status", "select", { "completed": "Leu os temas", "declined": "Recusou-se a ler os temas", "failed": "Falha ao ler os temas", "inProgress": "Lendo os temas", "other": "Lendo os temas", "stopped": "Parou de ler os temas" }]],
   "77f5e6e1d0b12cc4": [["status", "select", { "completed": "Definiu o tema", "declined": "Recusou-se a definir o tema", "failed": "Falha ao definir o tema", "inProgress": "Definindo o tema", "other": "Definindo o tema", "stopped": "Parou de definir o tema" }]],
   "51963f5d0bd9ccdf": [

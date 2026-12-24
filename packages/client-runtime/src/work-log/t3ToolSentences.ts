@@ -1686,6 +1686,23 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Update\nUpdating\nUpdated\nT3 Code",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Updating T3 Code",
+            completed: "Updated T3 Code",
+            failed: "Failed to update T3 Code",
+            declined: "Declined to update T3 Code",
+            stopped: "Stopped updating T3 Code",
+            other: "Updating T3 Code",
+          },
+        )}`,
+    },
+  ],
+  [
     "Read\nReading\nRead\nthemes",
     {
       detail: ({ status }: { status: string }) =>
