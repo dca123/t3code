@@ -1,5 +1,5 @@
 import * as NodeWS from "@effect/platform-node/NodeWS";
-import { ThreadVoiceError } from "@t3tools/contracts";
+import { ThreadVoiceError } from "@t3tools/contracts/threadVoice";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

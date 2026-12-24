@@ -12,10 +12,10 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-  type ProjectId,
-  type PullRequestRef,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   ArrowUpRightIcon,
   ChevronDownIcon,
@@ -25,7 +25,7 @@ import {
   GitBranchIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";

@@ -1,9 +1,6 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import type { MarkdownFileComment } from "@t3tools/shared/markdownFileComments";
 import { resolveMobileMarkdownMediaSource } from "../../lib/markdownMediaSource";

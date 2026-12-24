@@ -1,14 +1,11 @@
 import "~/index.css";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ResolvedKeybindingsConfig,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";

@@ -2,7 +2,10 @@ import { useState, type ComponentProps } from "react";
 import { T, useGT } from "gt-react-native";
 import { View, ScrollView } from "react-native";
 import type { RenderedTextChangeEvent } from "react-native-enriched-markdown";
-import { type ReviewCommentContextRecord, type ComposerContextRecord } from "@t3tools/contracts";
+import type {
+  ReviewCommentContextRecord,
+  ComposerContextRecord,
+} from "@t3tools/contracts/composerContext";
 import {
   formatComposerContextReference,
   replaceComposerContextReferences,

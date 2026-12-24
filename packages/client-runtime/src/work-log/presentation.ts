@@ -1,16 +1,17 @@
+import type { AssetImageDimensions, AssetResource } from "@t3tools/contracts/assets";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   isOrchestrationV2WorkActive,
-  isToolLifecycleItemType,
-  type AssetImageDimensions,
-  type AssetResource,
-  type RuntimeItemStatus,
+  type OrchestrationV2TurnItem,
   type OrchestrationV2Notification,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  isToolLifecycleItemType,
+  type RuntimeItemStatus,
   type ToolActivitySource,
   type ToolActivitySurface,
   type ToolActivityIcon,
-  type OrchestrationV2TurnItem,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerRuntime";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   resolveT3McpSummaryAction,
@@ -182,7 +183,7 @@ export function providerErrorPresentation(
 }
 
 export interface WorkLogPresentationEntry {
-  readonly questionAnswer?: import("@t3tools/contracts").UserInputAttachmentAnswerPayload;
+  readonly questionAnswer?: import("@t3tools/contracts/providerPolicy").UserInputAttachmentAnswerPayload;
   readonly id: string;
   readonly createdAt: string;
   readonly label: string;

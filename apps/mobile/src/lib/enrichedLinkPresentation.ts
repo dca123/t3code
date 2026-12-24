@@ -1,5 +1,6 @@
 import { modelDisplayName } from "@t3tools/shared/model";
-import type { ComposerContextRecord, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ComposerContextRecord } from "@t3tools/contracts/composerContext";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   composerChipSizeSuffix,
   contextChipIcon,

@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import { ThreadVoiceError } from "@t3tools/contracts";
+import { ThreadVoiceError } from "@t3tools/contracts/threadVoice";
 import { expect, vi } from "vite-plus/test";
 import * as GptLiveCall from "./GptLiveCall.ts";
 

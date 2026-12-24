@@ -3,37 +3,12 @@ import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import type { ThreadToolOverrides } from "@t3tools/contracts/agentTools";
+import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
-  TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
-  WORKTREE_SETUP_STAGE_ORDER,
-  type ChatAttachment,
-  type MessageId,
-  type ModelSelection,
-  type OrchestrationV2Actor,
-  type OrchestrationV2CreationSource,
-  type OrchestrationV2DelegatedFrom,
-  type OrchestrationV2WorkflowOrigin,
-  type OrchestrationV2LinkOrigin,
-  type OrchestrationV2LinkedSender,
-  type OrchestrationV2ThreadReference,
-  type OrchestrationV2ProviderThreadNativeMetadata,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2ThreadLaunchInput,
-  type ProviderDriverKind,
-  type ProviderInteractionMode,
-  type ThreadGroup,
-  type ThreadToolOverrides,
-  ProjectId,
-  type RunId,
-  type RuntimeMode,
-  type ScheduledTaskId,
-  type GitCommandError,
-  TaskFolderError,
-  ThreadId,
   ThreadWorktreeRecoveryError,
   type ThreadWorktreeRecoveryResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -81,6 +56,30 @@ import * as ThreadManagement from "./ThreadManagementService.ts";
 import { withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
+import type { MessageId, ScheduledTaskId, RunId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2LinkedSender,
+  ThreadGroup,
+  OrchestrationV2ProviderThreadNativeMetadata,
+  OrchestrationV2Actor,
+  OrchestrationV2CreationSource,
+  OrchestrationV2LinkOrigin,
+  OrchestrationV2DelegatedFrom,
+  OrchestrationV2ThreadReference,
+  OrchestrationV2WorkflowOrigin,
+  OrchestrationV2ThreadProjection,
+  OrchestrationV2ThreadLaunchInput,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import {
+  TaskFolderError,
+  TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
+} from "@t3tools/contracts/workspaceFolders";
+import { WORKTREE_SETUP_STAGE_ORDER } from "@t3tools/contracts/worktreeSetup";
+import { GitCommandError } from "@t3tools/contracts/git";
 
 // The agent waits for its branch name; a rate-limited provider would hold it for minutes.
 const BRANCH_NAME_TIMEOUT = "20 seconds";
@@ -108,7 +107,9 @@ export interface ThreadLaunchInitialMessage {
   readonly linkedSender?: OrchestrationV2LinkedSender;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
-  readonly context?: import("@t3tools/contracts").OrchestrationMessageContext | undefined;
+  readonly context?:
+    | import("@t3tools/contracts/composerContext").OrchestrationMessageContext
+    | undefined;
   /** Ask the first run for a result as data matching this JSON Schema. */
   readonly outputSchema?: Readonly<Record<string, Schema.Json>> | undefined;
 }

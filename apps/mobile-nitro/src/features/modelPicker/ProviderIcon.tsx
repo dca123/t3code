@@ -5,7 +5,7 @@ import {
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { resolveModelMaker } from "@t3tools/client-runtime/model-maker-icon";
-import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
+import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts/acpRegistry";
 import { memo } from "react";
 import { Image, type ImageStyleProps, Text, View } from "nitro-ui-renderer";
 

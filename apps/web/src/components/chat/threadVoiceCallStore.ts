@@ -1,9 +1,5 @@
-import type {
-  EnvironmentId,
-  ThreadId,
-  ThreadVoiceEndReason,
-  ThreadVoicePhase,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadVoiceEndReason, ThreadVoicePhase } from "@t3tools/contracts/threadVoice";
 import { create } from "zustand";
 
 type CallTarget = { environmentId: EnvironmentId; threadId: ThreadId; title: string };

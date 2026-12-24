@@ -1,4 +1,6 @@
-import type { AssistantCitation, MessageId, ScopedThreadRef } from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { useGT } from "gt-react";
 import { createContext, use, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";

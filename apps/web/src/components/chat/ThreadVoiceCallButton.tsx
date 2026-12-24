@@ -3,17 +3,15 @@ import {
   createEnvironmentRpcCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
-  type MessageId,
-  type ThreadId,
   type ThreadVoiceEndReason,
   type ThreadVoiceObservation,
   type ThreadVoicePhase,
   THREAD_VOICE_SILENCE_MS,
   ThreadVoiceError,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadVoice";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
 import { MicIcon, PhoneIcon, PhoneOffIcon, Volume2Icon, XIcon } from "lucide-react";

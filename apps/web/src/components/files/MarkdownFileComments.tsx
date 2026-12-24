@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useGT } from "gt-react";
-import type { ReviewCommentContextRecord } from "@t3tools/contracts";
+import type { ReviewCommentContextRecord } from "@t3tools/contracts/composerContext";
 import {
   captureMarkdownFileComment,
   restoreMarkdownFileComment,

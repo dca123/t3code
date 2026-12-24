@@ -1,4 +1,4 @@
-import { type ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveModelMaker } from "@t3tools/client-runtime/model-maker-icon";
 import { T, useGT } from "gt-react";
 import { memo } from "react";

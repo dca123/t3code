@@ -1,21 +1,18 @@
-import { cronExpressionError, isIanaTimeZone, isWebhookDedupeTemplate } from "@t3tools/contracts";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import {
-  EnvironmentId,
+  cronExpressionError,
+  isIanaTimeZone,
+  isWebhookDedupeTemplate,
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
-  type ProjectId,
-  ScheduledTaskId,
+  scheduledTaskThreadMode,
   type ScheduledTask,
   type ScheduledTaskSchedule,
   type ScheduledTaskThreadMode,
   type ScheduledTaskSendMode,
   type ScheduledTaskUpsertSchedule,
-  scheduledTaskThreadMode,
-  type ModelSelection,
-  type RuntimeMode,
-  type ProviderInteractionMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import {
   parseMaxDeliveryAge,
   parseWebhookFilterDrafts,
@@ -28,7 +25,6 @@ import {
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -36,6 +32,9 @@ import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
 
 import type { ResolvedSettingsScope } from "./settingsScope";
+import { EnvironmentId, type ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
 
 /** Abbreviated weekday name, 0 = Sunday. */
 export function weekdayShortLabel(day: number, locale: string = getLocale()): string {

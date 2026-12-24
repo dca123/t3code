@@ -2,7 +2,7 @@ import {
   ModelPreferenceError,
   type CustomModelChange,
   type ProviderSettingsMutation,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { readCustomModelEntries } from "@t3tools/shared/model";
 import * as Predicate from "effect/Predicate";
 import * as Effect from "effect/Effect";

@@ -1,15 +1,12 @@
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
-import {
-  isManagedDriverAllowed,
-  isProviderDriverKind,
-  resolveReportedProviderEnabled,
-  type ModelCapabilities,
-  type ModelSelection,
-  type ProjectId,
-  type ProviderOptionSelection,
-  type RuntimeMode,
-  type ServerConfig,
-} from "@t3tools/contracts";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
+import { isProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
+import type { ModelCapabilities, ProviderOptionSelection } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { getProviderOptionDescriptors, modelDisplayName } from "@t3tools/shared/model";
 
 export type ModelOption = {

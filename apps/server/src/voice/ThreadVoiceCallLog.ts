@@ -1,11 +1,11 @@
-import type { ThreadVoiceLogInput } from "@t3tools/contracts";
+import type { ThreadVoiceLogInput } from "@t3tools/contracts/threadVoice";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import type { SqlError } from "effect/sql/SqlError";
+import type * as SqlError from "effect/sql/SqlError";
 import { scrubFeedback } from "@t3tools/shared/telemetryScrub";
 
 const maxLogBytes = 512 * 1024;
@@ -153,8 +153,8 @@ export class ThreadVoiceCallLog extends Context.Service<
   {
     readonly open: (
       input: LogInput,
-    ) => Effect.Effect<(record: LogRecord) => Effect.Effect<void>, SqlError>;
-    readonly read: (input: LogInput) => Effect.Effect<string | null, SqlError>;
+    ) => Effect.Effect<(record: LogRecord) => Effect.Effect<void>, SqlError.SqlError>;
+    readonly read: (input: LogInput) => Effect.Effect<string | null, SqlError.SqlError>;
   }
 >()("t3/voice/ThreadVoiceCallLog") {}
 

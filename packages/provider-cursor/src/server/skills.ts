@@ -1,6 +1,6 @@
 // Scan skills without opening an ACP session and starting its MCP servers.
 
-import type { ServerProviderSkill } from "@t3tools/contracts";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { citationCommentSkillNames } from "@t3tools/shared/citationSkillMentions";
 import * as ByteSize from "effect/ByteSize";
 import { compareEntryNames, resolveEntryType } from "@t3tools/shared/directoryEntries";

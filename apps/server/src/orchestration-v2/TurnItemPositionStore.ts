@@ -1,11 +1,9 @@
 import {
   isFailedThreadVoiceHandoff,
   isThreadVoiceTranscript,
-  OrchestrationV2TurnItem,
-  RunId,
-  ThreadId,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadVoice";
+import { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import { RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

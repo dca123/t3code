@@ -1,9 +1,9 @@
 import {
   ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   type AssistantCitation,
-  type ServerProviderSkill,
-  type ProviderDriverKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/assistantCitations";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   createContext,
   use,

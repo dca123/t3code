@@ -1,17 +1,18 @@
+import { type CustomModelChange, ModelPreferenceError } from "@t3tools/contracts/settings";
 import {
-  type CustomModelChange,
   CustomModelSetting,
-  ModelPreferenceError,
   MAX_CUSTOM_MODEL_LENGTH,
-  type ProviderInstanceConfig,
   MODEL_SLUG_ALIASES_BY_PROVIDER,
   ModelCapabilities,
-  type ModelSelection,
-  ProviderDriverKind,
-  ProviderInstanceId,
   type ProviderOptionDescriptor,
   type ProviderOptionSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/model";
+import {
+  type ProviderInstanceConfig,
+  ProviderDriverKind,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Effect from "effect/Effect";
@@ -171,6 +172,16 @@ function resolveDescriptorChoiceValue(
     return trimmed;
   }
   return descriptor.currentValue ?? descriptor.options.find((option) => option.isDefault)?.id;
+}
+
+// Prompt-injected levels such as Ultrathink still work when typed, but pickers and agents' option
+// lists do not offer them.
+export function selectableProviderOptionChoices(
+  descriptor: Extract<ProviderOptionDescriptor, { type: "select" }>,
+) {
+  return descriptor.options.filter(
+    (option) => !descriptor.promptInjectedValues?.includes(option.id),
+  );
 }
 
 function cloneDescriptor(descriptor: ProviderOptionDescriptor): ProviderOptionDescriptor {

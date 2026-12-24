@@ -1,10 +1,6 @@
-import {
-  type AssistantCitation,
-  EnvironmentId,
-  MessageId,
-  ProviderDriverKind,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,

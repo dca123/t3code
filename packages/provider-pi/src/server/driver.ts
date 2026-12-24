@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Fingerprints avoid retaining Pi credentials between probes.
 import * as NodeCrypto from "node:crypto";
-import { ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { stableStringify } from "@t3tools/shared/relaySigning";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import { PiSettings } from "../settings.ts";

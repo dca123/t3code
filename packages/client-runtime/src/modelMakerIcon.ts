@@ -1,5 +1,5 @@
 import { providerClients } from "./providerClients.ts";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 export type ModelMaker = "claude" | "openai";
 

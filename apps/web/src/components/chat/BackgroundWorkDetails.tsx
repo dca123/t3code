@@ -5,14 +5,12 @@ import type { CommandOutputView } from "@t3tools/client-runtime/state/command-ou
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { formatBackgroundSubagentModel } from "@t3tools/client-runtime/state/thread-execution";
-import {
-  type EnvironmentId,
-  type OrchestrationV2PendingBackgroundTask,
-  type OrchestrationV2Subagent,
-  type ScopedThreadRef,
-  type ThreadId,
-  type TurnItemId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2PendingBackgroundTask,
+  OrchestrationV2Subagent,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   backgroundWorkHoldsCompletion,
   isPullRequestWatchTask,

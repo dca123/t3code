@@ -222,7 +222,8 @@ function SidebarUtilityItem({
   onClick: () => void;
 }) {
   return (
-    <SidebarMenuItem data-desk-utility="" className="shrink-0">
+    // Shrinks only when the footer row runs out of room.
+    <SidebarMenuItem data-desk-utility="" className="min-w-0 *:max-w-full">
       <SharedTooltipTrigger
         render={
           <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">

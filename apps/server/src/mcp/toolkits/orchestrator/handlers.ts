@@ -2,8 +2,8 @@ import {
   OrchestratorMcpFailure,
   type OrchestratorMcpSaveScheduledTaskInput,
   type OrchestratorMcpWakeOnWebhookInput,
-  type ScheduledTaskUpsertSchedule,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import type { ScheduledTaskUpsertSchedule } from "@t3tools/contracts/scheduledTask";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 

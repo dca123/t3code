@@ -2,15 +2,17 @@ import {
   CommandId,
   EventId,
   MessageId,
-  ProviderRequestKind,
-  ThreadVoiceError,
   TurnItemId,
   type RunId,
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
+import {
+  ThreadVoiceError,
   type ThreadVoiceLogInput,
   type ThreadVoiceReportInput,
   type ThreadVoiceStartInput,
   type ThreadVoiceStartResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadVoice";
 import * as Context from "effect/Context";
 import * as Config from "effect/Config";
 import * as Cause from "effect/Cause";

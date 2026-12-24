@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Hex from "effect/encoding/Hex";
 import { useEffect } from "react";
 import { create } from "zustand";

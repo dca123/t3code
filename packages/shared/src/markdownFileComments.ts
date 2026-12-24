@@ -1,10 +1,10 @@
+import { ASSISTANT_CITATION_MAX_TEXT_LENGTH } from "@t3tools/contracts/assistantCitations";
 import {
-  ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   COMPOSER_CONTEXT_LABEL_MAX_CHARS,
   COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS,
   ComposerContextId,
   type ReviewCommentContextRecord,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
 import * as Hash from "effect/Hash";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";

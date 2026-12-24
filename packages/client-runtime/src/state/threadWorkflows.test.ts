@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  MessageId,
-  RunId,
-  ThreadId,
-  TurnItemId,
-  type OrchestrationV2Run,
-  type OrchestrationV2ThreadProjection,
-} from "@t3tools/contracts";
+import { MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Run,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
 
 import { v2Now, v2Projection } from "./orchestrationV2TestFixtures.ts";
 

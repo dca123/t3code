@@ -2,9 +2,11 @@ import {
   isThreadVoiceTranscript,
   isThreadVoiceCardRequest,
   threadVoiceCallRowId,
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadVoice";
+import type {
+  OrchestrationV2ProjectedTurnItem,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
 import { scrubFeedbackText } from "@t3tools/shared/telemetryScrub";
 
 const credentialLine =

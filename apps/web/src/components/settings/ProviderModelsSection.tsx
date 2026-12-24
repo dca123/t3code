@@ -1,13 +1,10 @@
 import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { memo, useEffect, useId, useRef, useState } from "react";
-import {
-  MAX_CUSTOM_MODEL_LENGTH,
-  type CustomModelChange,
-  ProviderDriverKind,
-  type ProviderInstanceId,
-  type ServerProviderModel,
-} from "@t3tools/contracts";
+import { MAX_CUSTOM_MODEL_LENGTH } from "@t3tools/contracts/model";
+import type { CustomModelChange } from "@t3tools/contracts/settings";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { isReasoningControl } from "@t3tools/client-runtime/model-traits";
 import {
   type CustomModelDefinition,

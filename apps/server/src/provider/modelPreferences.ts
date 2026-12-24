@@ -1,11 +1,11 @@
 import {
   type CustomModelChange,
   ModelPreferenceError,
-  defaultInstanceIdForDriver,
   type ModelPreferenceChange,
-  type ServerProvider,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { defaultInstanceIdForDriver } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { changeCustomModels, readCustomModelEntries } from "@t3tools/shared/model";
 import {
   applyServerSettingsPatch,
