@@ -6,6 +6,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import {
+  findCatalogModel,
   formatModelSlugName,
   modelDisplayName,
   resolveSelectableModel,
@@ -114,7 +115,7 @@ export function resolveSubagentMetadata(
         input.provider.models,
       ))
     : model;
-  const catalogModel = input.provider?.models.find((candidate) => candidate.slug === slug);
+  const catalogModel = findCatalogModel(input.provider?.models, slug);
   const modelLabel = catalogModel
     ? modelDisplayName(catalogModel)
     : model

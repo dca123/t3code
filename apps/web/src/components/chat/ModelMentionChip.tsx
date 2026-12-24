@@ -1,4 +1,4 @@
-import { modelDisplayName } from "@t3tools/shared/model";
+import { findCatalogModel, modelDisplayName } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -39,7 +39,7 @@ const modelMentionPresentationAtom = Atom.family((key: string) =>
     if (!environmentId) return null;
     const config = get(serverEnvironment.configValueAtom(environmentId as EnvironmentId));
     const provider = config?.providers.find((candidate) => candidate.instanceId === instanceId);
-    const option = provider?.models.find((candidate) => candidate.slug === model);
+    const option = findCatalogModel(provider?.models, model);
     if (!config || !provider || !option) return null;
     const [entry] = brandProviderInstanceEntries(
       deriveProviderInstanceEntries([provider]),

@@ -15,6 +15,7 @@ import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import { isProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { resolveReportedProviderEnabled } from "@t3tools/contracts/settings";
 import {
+  findCatalogModel,
   normalizeSelectionOptions,
   formatModelSlugName,
   modelDisplayName,
@@ -175,10 +176,7 @@ export function findSelectedModel(
   provider: T3ServerConfig["providers"][number] | undefined,
   model: string,
 ) {
-  return (
-    provider?.models.find((candidate) => candidate.slug === model) ??
-    provider?.models.find((candidate) => candidate.aliases?.includes(model))
-  );
+  return findCatalogModel(provider?.models, model);
 }
 
 /** Require explicit projectId or null so omissions cannot bypass project provider disablement. */
@@ -294,7 +292,7 @@ export function resolveDefaultableModelSelection(
     return usable;
   }
   const provider = config.providers.find((candidate) => candidate.instanceId === usable.instanceId);
-  const model = provider?.models.find((candidate) => candidate.slug === usable.model);
+  const model = findCatalogModel(provider?.models, usable.model);
   return provider?.driver !== "antigravity" && model?.isLegacy === true ? null : usable;
 }
 

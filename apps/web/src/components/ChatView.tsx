@@ -177,6 +177,7 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import {
+  findCatalogModel,
   formatModelSlugName,
   resolveSelectableModel,
   getProviderOptionStatedValue,
@@ -2213,7 +2214,7 @@ export default function ChatView(props: ChatViewProps) {
         displayModels,
       )
     : null;
-  const catalogModel = displayModels.find((model) => model.slug === displaySlug);
+  const catalogModel = findCatalogModel(displayModels, displaySlug);
   const modelLabel = catalogModel
     ? modelDisplayName(catalogModel)
     : formatModelSlugName(displaySelection?.model ?? "");
@@ -3266,18 +3267,19 @@ export default function ChatView(props: ChatViewProps) {
             modelFallbackBannerItem(
               {
                 fallbackModelName: modelDisplayName(
-                  providerStatuses
-                    .find((provider) => provider.instanceId === fallbackSelection.instanceId)
-                    ?.models.find((model) => model.slug === fallbackSelection.model) ?? {
+                  findCatalogModel(
+                    providerStatuses.find(
+                      (provider) => provider.instanceId === fallbackSelection.instanceId,
+                    )?.models,
+                    fallbackSelection.model,
+                  ) ?? {
                     slug: fallbackSelection.model,
                     name: fallbackSelection.model,
                   },
                 ),
                 defaultProviderName: fallback.provider.displayName ?? fallback.provider.driver,
                 defaultModelName: modelDisplayName(
-                  fallback.provider.models.find(
-                    (model) => model.slug === defaultSelection.model,
-                  ) ?? {
+                  findCatalogModel(fallback.provider.models, defaultSelection.model) ?? {
                     slug: defaultSelection.model,
                     name: defaultSelection.model,
                   },

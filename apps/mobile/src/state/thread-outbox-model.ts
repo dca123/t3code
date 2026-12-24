@@ -30,7 +30,7 @@ import {
   type ThreadOutboxDeliveryAction,
 } from "@t3tools/client-runtime/state/thread-outbox";
 import * as Schema from "effect/Schema";
-import { normalizeQueuedCodexEffort } from "@t3tools/shared/model";
+import { findCatalogModel, normalizeQueuedCodexEffort } from "@t3tools/shared/model";
 
 export {
   resolveThreadOutboxDeliveryAction,
@@ -154,7 +154,7 @@ export function resolveQueuedThreadSettings(
       provider?.driver === "codex"
         ? normalizeQueuedCodexEffort(
             selection,
-            provider.models.find((model) => model.slug === selection.model)?.capabilities,
+            findCatalogModel(provider.models, selection.model)?.capabilities,
           )
         : withImplicitFastModeSelection(selection, providers),
     runtimeMode: message.runtimeMode ?? thread.runtimeMode,

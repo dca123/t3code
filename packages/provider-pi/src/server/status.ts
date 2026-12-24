@@ -50,9 +50,12 @@ import {
 } from "@t3tools/provider-core/server/maintenanceResolver";
 import {
   EMPTY_PI_MODEL_CAPABILITIES,
-  piDefaultModel,
+  isPiThinkingLevel,
+  PI_INHERIT_MODEL_SLUG,
+  PI_UNRESOLVED_DEFAULT_MODEL,
   piModelCapabilities,
 } from "./modelCapabilities.ts";
+import { recommendedThinkingFor, type RecommendedThinking } from "./recommendedThinking.ts";
 import {
   parsePiDiscoveredCommands,
   withPiBuiltinSlashCommands,
@@ -74,15 +77,9 @@ const decodePiAuthCheck = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ reason: Schema.optional(Schema.String) })),
 );
 
-const PI_DEFAULT_MODEL: ServerProviderModel = {
-  ...piDefaultModel(undefined),
-  isCustom: false,
-};
-
 interface PiDiscovery extends PiDiscoveredCommands {
   readonly models: ReadonlyArray<ServerProviderModel>;
   readonly composerModelIds: ReadonlyArray<string> | undefined;
-  /** Pi default runs Pi's active model, so it offers that model's options. */
   readonly authenticated: boolean;
   /** Pi's active model when Pi lists no model of its provider, so it cannot start a turn. */
   readonly unavailableActiveModel: { readonly provider: string; readonly id: string } | undefined;
@@ -92,14 +89,14 @@ interface PiDiscovery extends PiDiscoveredCommands {
 
 function piModelsFromSettings(
   customModels: ReadonlyArray<CustomModelSetting> | undefined,
-  discovered: ReadonlyArray<ServerProviderModel> = [PI_DEFAULT_MODEL],
+  discovered: ReadonlyArray<ServerProviderModel> = [PI_UNRESOLVED_DEFAULT_MODEL],
 ): ReadonlyArray<ServerProviderModel> {
   return providerModelsFromSettings(discovered, customModels ?? [], EMPTY_PI_MODEL_CAPABILITIES);
 }
 
 function parseDiscoveredModels(
   data: unknown,
-  state: unknown,
+  defaultThinkingLevel: (slug: string) => string | undefined = () => undefined,
 ): Result.Result<ReadonlyArray<ServerProviderModel>, PiRpcError> {
   const models = recordField(data, "models");
   if (!Array.isArray(models)) {
@@ -107,9 +104,6 @@ function parseDiscoveredModels(
       new PiRpcError({ operation: "get_available_models", detail: "Invalid model inventory" }),
     );
   }
-  const activeModel = recordField(state, "model");
-  const activeProvider = recordString(activeModel, "provider");
-  const activeModelId = recordString(activeModel, "id");
   const seen = new Set<string>();
   const parsed: Array<ServerProviderModel> = [];
   for (const model of models) {
@@ -128,12 +122,7 @@ function parseDiscoveredModels(
       name: recordString(model, "name") ?? slug,
       subProvider: provider,
       isCustom: false,
-      capabilities: piModelCapabilities(
-        model,
-        provider === activeProvider && id === activeModelId
-          ? recordString(state, "thinkingLevel")
-          : undefined,
-      ),
+      capabilities: piModelCapabilities(model, defaultThinkingLevel(slug)),
     });
   }
   return Result.succeed(parsed);
@@ -185,43 +174,49 @@ const PI_LOGGED_RPC_OPERATIONS = new Set([
 
 const PI_PROJECT_TRUST_ARGUMENTS = new Set(["--approve", "-a", "--no-approve", "-na"]);
 
-const decodePiModelScope = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Array(Schema.String)),
-);
-const encodePiScopePath = Schema.encodeSync(Schema.fromJsonString(Schema.String));
+const PiProbedSettings = Schema.Struct({
+  modelIds: Schema.optionalKey(Schema.Array(Schema.String)),
+  defaultThinkingLevel: Schema.optionalKey(Schema.String),
+  modelThinkingLevels: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+});
+type PiProbedSettings = typeof PiProbedSettings.Type;
+const decodePiProbedSettings = Schema.decodeUnknownOption(Schema.fromJsonString(PiProbedSettings));
+const encodePiProbePath = Schema.encodeSync(Schema.fromJsonString(Schema.String));
 
-// Pi's stock RPC lists all authenticated models. The extension only exports the resolved scope.
-const preparePiModelScopeProbe = Effect.fn("PiProviderStatus.preparePiModelScopeProbe")(
-  function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pi-model-scope-" });
-    const extension = path.join(directory, "model-scope.ts");
-    const output = path.join(directory, "scope.json");
-    yield* fs.writeFileString(
-      extension,
-      `
+// Pi's stock RPC reports neither the resolved model scope nor the thinking levels in its settings.
+const preparePiSettingsProbe = Effect.fn("PiProviderStatus.preparePiSettingsProbe")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pi-settings-" });
+  const extension = path.join(directory, "settings-probe.ts");
+  const output = path.join(directory, "settings.json");
+  yield* fs.writeFileString(
+    extension,
+    `
 import { writeFile } from "node:fs/promises";
 export default function(pi) {
   pi.on("session_start", async (_event, ctx) => {
-    if (!Array.isArray(ctx.scopedModels)) return;
-    const configured = pi.getSettings?.().enabledModels;
-    if (ctx.scopedModels.length === 0 && !configured?.length) return;
-    const ids = ctx.scopedModels.map(({ model }) => model.provider + "/" + model.id);
-    await writeFile(${encodePiScopePath(output)}, JSON.stringify(ids));
+    const settings = pi.getSettings?.();
+    const scoped = Array.isArray(ctx.scopedModels) ? ctx.scopedModels : undefined;
+    const hasScope = scoped && (scoped.length > 0 || settings?.enabledModels?.length);
+    if (!settings && !hasScope) return;
+    await writeFile(${encodePiProbePath(output)}, JSON.stringify({
+      modelIds: hasScope ? scoped.map(({ model }) => model.provider + "/" + model.id) : undefined,
+      defaultThinkingLevel: settings?.defaultThinkingLevel,
+      modelThinkingLevels: settings?.modelThinkingLevels,
+    }));
   });
 }
 `,
-    );
-    return {
-      extension,
-      read: fs.readFileString(output).pipe(
-        Effect.map((contents) => Option.getOrUndefined(decodePiModelScope(contents))),
-        Effect.orElseSucceed(() => undefined),
-      ),
-    };
-  },
-);
+  );
+  return {
+    extension,
+    read: fs.readFileString(output).pipe(
+      Effect.map((contents) => Option.getOrUndefined(decodePiProbedSettings(contents))),
+      Effect.orElseSucceed(() => undefined),
+    ),
+  };
+});
 
 const readPiInventory = Effect.fn("PiProviderStatus.readPiInventory")(function* (
   piSettings: PiSettings,
@@ -265,19 +260,57 @@ const discoverPiTextGenerationModelSlugs = Effect.fn(
     true,
   );
   const modelsData = yield* connection.request({ type: "get_available_models" });
-  const models = yield* Effect.fromResult(parseDiscoveredModels(modelsData, undefined));
+  const models = yield* Effect.fromResult(parseDiscoveredModels(modelsData));
   return new Set(models.map((model) => model.slug));
 }, Effect.scoped);
+
+function launchArgValue(launchArgs: ReadonlyArray<string>, name: string) {
+  const index = launchArgs.lastIndexOf(name);
+  return index === -1 ? undefined : launchArgs[index + 1];
+}
+
+/** Levels the user set for Pi or for a model win over recommended ones; Pi's global level does not. */
+function piThinkingDefaults(input: {
+  readonly launchArgs: ReadonlyArray<string>;
+  readonly settings: PiProbedSettings | undefined;
+  readonly recommended: RecommendedThinking;
+  readonly activeSlug: string;
+  readonly activeLevel: string | undefined;
+}) {
+  const { settings, activeSlug, activeLevel } = input;
+  const launchLevel = launchArgValue(input.launchArgs, "--thinking");
+  const launchModel = launchArgValue(input.launchArgs, "--model") ?? "";
+  // Pi accepts a level as a suffix: `--model sonnet:high`.
+  const launchModelSetsLevel = isPiThinkingLevel(
+    launchModel.slice(launchModel.lastIndexOf(":") + 1),
+  );
+  return (slug: string) => {
+    if (launchLevel !== undefined) return launchLevel;
+    const active = slug === activeSlug;
+    // Older Pi versions do not report settings, so a level set for this model would go unseen.
+    if (settings === undefined || (active && launchModelSetsLevel)) {
+      return active ? activeLevel : undefined;
+    }
+    return (
+      settings.modelThinkingLevels?.[slug] ??
+      recommendedThinkingFor(input.recommended, slug) ??
+      (active ? activeLevel : (settings.defaultThinkingLevel ?? activeLevel))
+    );
+  };
+}
 
 const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function* (
   piSettings: PiSettings,
   environment: NodeJS.ProcessEnv,
   launchArgs: ReadonlyArray<string>,
+  recommended: RecommendedThinking,
   cwd?: string,
 ) {
   const timeoutMs = resolveProviderProbeTimeoutMs("pi", PI_RPC_DISCOVERY_TIMEOUT_MS, environment);
-  const scopeProbe = yield* preparePiModelScopeProbe().pipe(Effect.option);
-  const extension = Option.map(scopeProbe, (probe) => probe.extension).pipe(Option.getOrUndefined);
+  const settingsProbe = yield* preparePiSettingsProbe().pipe(Effect.option);
+  const extension = Option.map(settingsProbe, (probe) => probe.extension).pipe(
+    Option.getOrUndefined,
+  );
   // This optional probe must finish before the normal discovery deadline so
   // it cannot discard an otherwise usable catalog and authentication state.
   const textGenerationModelSlugsFiber = yield* discoverPiTextGenerationModelSlugs(
@@ -326,27 +359,41 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
         ),
     ),
   );
-  const discoveredModels = yield* Effect.fromResult(parseDiscoveredModels(modelsData, stateData));
+  const probedSettings = Option.isSome(settingsProbe) ? yield* settingsProbe.value.read : undefined;
+  const activeModel = recordField(stateData, "model");
+  const activeProvider = recordString(activeModel, "provider");
+  const activeModelId = recordString(activeModel, "id");
+  const activeSlug = `${activeProvider}/${activeModelId}`;
+  const discoveredModels = yield* Effect.fromResult(
+    parseDiscoveredModels(
+      modelsData,
+      piThinkingDefaults({
+        launchArgs,
+        settings: probedSettings,
+        recommended,
+        activeSlug,
+        activeLevel: recordString(stateData, "thinkingLevel"),
+      }),
+    ),
+  );
   const { slashCommands, skills } = parsePiDiscoveredCommands(commandsData);
   const textGenerationModelSlugs = yield* Fiber.join(textGenerationModelSlugsFiber);
   // Pi lists only models of providers it holds credentials for, including extension, virtual and
   // --api-key ones. Turns need only the provider's credentials, so uncatalogued model ids still run.
-  const activeModel = recordField(stateData, "model");
-  const activeProvider = recordString(activeModel, "provider");
-  const activeModelId = recordString(activeModel, "id");
-  const active = discoveredModels.find(
-    (model) =>
-      model.subProvider === activeProvider && model.slug === `${activeProvider}/${activeModelId}`,
-  );
-  const defaultModel = { ...piDefaultModel(active), isCustom: false };
-  const models = discoveredModels.map((model) =>
-    textGenerationModelSlugs && !textGenerationModelSlugs.has(model.slug)
-      ? { ...model, supportsTextGeneration: false }
-      : model,
-  );
+  const active = discoveredModels.some((model) => model.slug === activeSlug);
+  const models = discoveredModels.map((model) => ({
+    ...model,
+    ...(model.slug === activeSlug ? { isDefault: true, aliases: [PI_INHERIT_MODEL_SLUG] } : {}),
+    ...(textGenerationModelSlugs && !textGenerationModelSlugs.has(model.slug)
+      ? { supportsTextGeneration: false }
+      : {}),
+  }));
   return {
-    composerModelIds: Option.isSome(scopeProbe) ? yield* scopeProbe.value.read : undefined,
-    models: [defaultModel, ...models],
+    // Pi can start with a model outside its scope, and new threads begin on it.
+    composerModelIds: probedSettings?.modelIds && [
+      ...new Set([...probedSettings.modelIds, active ? activeSlug : PI_INHERIT_MODEL_SLUG]),
+    ],
+    models: active ? models : [PI_UNRESOLVED_DEFAULT_MODEL, ...models],
     slashCommands: withPiBuiltinSlashCommands(slashCommands),
     skills,
     authenticated: discoveredModels.length > 0,
@@ -497,6 +544,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   environment: NodeJS.ProcessEnv = process.env,
   cwd?: string,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
+  recommended: RecommendedThinking = new Map(),
 ): Effect.fn.Return<
   ServerProviderDraft,
   never,
@@ -643,6 +691,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
     piSettings,
     probeEnvironment,
     resolvedLaunchArgs.args,
+    recommended,
     cwd,
   ).pipe(
     Effect.timeoutOption(
@@ -721,7 +770,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
     }),
     ...(discovery.composerModelIds === undefined
       ? {}
-      : { composerModelIds: [...discovery.composerModelIds, PI_DEFAULT_MODEL.slug] }),
+      : { composerModelIds: discovery.composerModelIds }),
     ...(discovery.textGenerationUnavailable ? { supportsTextGeneration: false } : {}),
   };
 });

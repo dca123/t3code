@@ -588,6 +588,17 @@ export const changeCustomModels = Effect.fn("ModelPreferences.changeCustomModels
   return { ...instance, config: { ...config, customModels } };
 });
 
+/** A saved selection can name a model by an alias, such as Pi's or Antigravity's default. */
+export function findCatalogModel<
+  Model extends { readonly slug: string; readonly aliases?: ReadonlyArray<string> | undefined },
+>(models: ReadonlyArray<Model> | undefined, model: string | null | undefined): Model | undefined {
+  if (!model) return undefined;
+  return (
+    models?.find((candidate) => candidate.slug === model) ??
+    models?.find((candidate) => candidate.aliases?.includes(model))
+  );
+}
+
 export function resolveSelectableModel(
   provider: ProviderDriverKind,
   value: string | null | undefined,

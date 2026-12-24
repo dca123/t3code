@@ -60,7 +60,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
 import { isProviderNativeSubagentThread } from "@t3tools/contracts/orchestrationV2";
 import { imageMimeType } from "@t3tools/shared/image";
-import { formatModelSlugName, modelDisplayName } from "@t3tools/shared/model";
+import { findCatalogModel, formatModelSlugName, modelDisplayName } from "@t3tools/shared/model";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
 import * as DateTime from "effect/DateTime";
@@ -1187,9 +1187,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
       : null;
   const providerSubagentModel =
     providerSubagentProvider && shell
-      ? (providerSubagentProvider.models.find(
-          (candidate) => candidate.slug === shell.modelSelection.model,
-        ) ?? null)
+      ? (findCatalogModel(providerSubagentProvider.models, shell.modelSelection.model) ?? null)
       : null;
 
   const title = shell?.title ?? params.title;

@@ -764,7 +764,6 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
             );
           },
           ...(removeOnCancel ? { onCancel: onRemove } : {}),
-          onDelete: onRemove,
           onSave: onSaveComment,
           onDraftChange: (comment) => commentContext.onDraftChange(citeKey, comment),
           onSaveAndSend: (comment) => {

@@ -1,4 +1,4 @@
-import { modelDisplayName } from "@t3tools/shared/model";
+import { findCatalogModel, modelDisplayName } from "@t3tools/shared/model";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -210,7 +210,7 @@ function HandoffEndpoint(props: {
 }) {
   const gt = useGT();
   const provider = props.providers.find((candidate) => candidate.instanceId === props.instanceId);
-  const model = provider?.models.find((candidate) => candidate.slug === props.model);
+  const model = findCatalogModel(provider?.models, props.model);
   const label =
     (model ? modelDisplayName(model) : undefined) ??
     props.model ??

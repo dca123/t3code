@@ -10,7 +10,7 @@ import {
 } from "@t3tools/contracts/scheduledTask";
 import type { ServerProviderModel } from "@t3tools/contracts/server";
 import { webhookFilterDraftsChanged } from "@t3tools/client-runtime/scheduled-task-webhook";
-import { withImplicitFastModeDefault } from "@t3tools/shared/model";
+import { findCatalogModel, withImplicitFastModeDefault } from "@t3tools/shared/model";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 
@@ -76,12 +76,13 @@ export function withImplicitFastModeSelection(
   selection: ModelSelection,
   providers: ReadonlyArray<{
     readonly instanceId: ProviderInstanceId;
-    readonly models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "capabilities">>;
+    readonly models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "aliases" | "capabilities">>;
   }>,
 ): ModelSelection {
-  const capabilities = providers
-    .find((provider) => provider.instanceId === selection.instanceId)
-    ?.models.find((model) => model.slug === selection.model)?.capabilities;
+  const capabilities = findCatalogModel(
+    providers.find((provider) => provider.instanceId === selection.instanceId)?.models,
+    selection.model,
+  )?.capabilities;
   const options = capabilities
     ? withImplicitFastModeDefault(capabilities, selection.options)
     : selection.options;

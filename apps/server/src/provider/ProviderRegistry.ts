@@ -50,6 +50,7 @@ import {
   orderProviderSnapshots,
   readProviderStatusCache,
   resolveProviderStatusCachePath,
+  withoutAliasedModels,
   writeProviderStatusCache,
 } from "./providerStatusCache.ts";
 import type {
@@ -389,9 +390,9 @@ const mergeProviderModels = (
     };
   });
   const nextSlugs = new Set(nextModels.map((model) => model.slug));
-  return shouldRetainMissingModels
-    ? [...mergedModels, ...retainablePreviousModels.filter((model) => !nextSlugs.has(model.slug))]
-    : mergedModels;
+  if (!shouldRetainMissingModels) return mergedModels;
+  const retained = retainablePreviousModels.filter((model) => !nextSlugs.has(model.slug));
+  return [...withoutAliasedModels(mergedModels, retained), ...retained];
 };
 
 /** Antigravity health checks only initialize; preserve previously verified Google auth across restarts. */

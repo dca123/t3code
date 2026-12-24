@@ -31,14 +31,26 @@ export const EMPTY_PI_MODEL_CAPABILITIES: ModelCapabilities = createModelCapabil
   optionDescriptors: [],
 });
 
-export function piDefaultModel(
-  model: Pick<ServerProviderModel, "name" | "capabilities"> | undefined,
-) {
-  return {
-    slug: "default",
-    name: model ? `${model.name} (Pi default)` : "Pi default",
-    capabilities: model?.capabilities ?? EMPTY_PI_MODEL_CAPABILITIES,
-  };
+/**
+ * Runs whatever model Pi starts with, without calling set_model. It is an alias of that model once
+ * Pi reports it.
+ */
+export const PI_INHERIT_MODEL_SLUG = "default";
+
+/** Listed only while the model Pi starts with is unknown. */
+export const PI_UNRESOLVED_DEFAULT_MODEL = {
+  slug: PI_INHERIT_MODEL_SLUG,
+  name: "Pi default",
+  isCustom: false,
+  capabilities: EMPTY_PI_MODEL_CAPABILITIES,
+} satisfies ServerProviderModel;
+
+/** The level the picker marks as default, which is also the one an unset selection runs. */
+export function piDefaultThinkingLevel(capabilities: ModelCapabilities | null | undefined) {
+  const thinking = capabilities?.optionDescriptors?.find(({ id }) => id === "thinking");
+  return thinking?.type === "select"
+    ? thinking.options.find((option) => option.isDefault)?.id
+    : undefined;
 }
 
 /** Selecting Standard sends no `service_tier`, leaving the endpoint's default. */

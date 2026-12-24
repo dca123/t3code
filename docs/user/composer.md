@@ -82,8 +82,10 @@ add "Looks good" and "Can you explain this?" with one click. Use `$` in a commen
 to choose a skill from the current provider.
 
 Quoted passages stay highlighted while their citations are in the draft. Click a
-highlight to edit its comment or delete the citation. Annotating the same passage
-again updates its comment. Sending or removing the citation clears its highlight.
+highlight to edit its comment. Annotating the same passage again updates its comment.
+To delete a citation, delete its chip in the composer. Sending or deleting it clears its highlight.
+
+Press Enter to save a comment, Command/Ctrl+Enter to save it and send the message, or Escape to discard your changes.
 
 Click a quote chip to jump to the source or use its pencil to edit the comment.
 

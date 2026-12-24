@@ -1,5 +1,5 @@
 import { readingIdentity } from "../chat/readingIdentity";
-import { formatModelSlugName, modelDisplayName } from "@t3tools/shared/model";
+import { findCatalogModel, formatModelSlugName, modelDisplayName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -1155,9 +1155,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const showInstanceBadge =
     providerEntry !== null &&
     shouldShowInstanceBadge(providerEntry, props.providerEntryByInstanceId.values());
-  const selectedModel = providerEntry?.models.find(
-    (model) => model.slug === thread.modelSelection.model,
-  );
+  const selectedModel = findCatalogModel(providerEntry?.models, thread.modelSelection.model);
   const modelLabel = selectedModel
     ? modelDisplayName(selectedModel)
     : formatModelSlugName(thread.modelSelection.model);
@@ -2479,9 +2477,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   const showInstanceBadge =
     providerEntry !== null &&
     shouldShowInstanceBadge(providerEntry, props.providerEntryByInstanceId.values());
-  const selectedModel = providerEntry?.models.find(
-    (model) => model.slug === thread.modelSelection.model,
-  );
+  const selectedModel = findCatalogModel(providerEntry?.models, thread.modelSelection.model);
   const modelLabel = selectedModel
     ? modelDisplayName(selectedModel)
     : formatModelSlugName(thread.modelSelection.model);

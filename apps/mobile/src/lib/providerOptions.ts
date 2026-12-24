@@ -7,6 +7,7 @@ import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProviderModel } from "@t3tools/contracts/server";
 import {
+  findCatalogModel,
   buildProviderOptionSelectionsFromDescriptors,
   getProviderOptionDescriptors,
   withImplicitFastModeDefault,
@@ -30,12 +31,13 @@ export function withImplicitFastModeSelection(
   selection: ModelSelection,
   providers: ReadonlyArray<{
     readonly instanceId: ProviderInstanceId;
-    readonly models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "capabilities">>;
+    readonly models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "aliases" | "capabilities">>;
   }>,
 ): ModelSelection {
-  const capabilities = providers
-    .find((provider) => provider.instanceId === selection.instanceId)
-    ?.models.find((model) => model.slug === selection.model)?.capabilities;
+  const capabilities = findCatalogModel(
+    providers.find((provider) => provider.instanceId === selection.instanceId)?.models,
+    selection.model,
+  )?.capabilities;
   const options = capabilities
     ? withImplicitFastModeDefault(capabilities, selection.options)
     : selection.options;

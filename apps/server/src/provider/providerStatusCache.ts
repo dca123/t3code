@@ -15,16 +15,23 @@ const decodeProviderStatusCache = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ServerProviderSchema),
 );
 
+/** Drops a placeholder, such as Pi's unresolved `default`, that a retained model already names. */
+export const withoutAliasedModels = (
+  models: ReadonlyArray<ServerProvider["models"][number]>,
+  retained: ReadonlyArray<ServerProvider["models"][number]>,
+) => {
+  const aliases = new Set(retained.flatMap((model) => model.aliases ?? []));
+  return models.filter((model) => model.isCustom || !aliases.has(model.slug));
+};
+
 const mergeProviderModels = (
   fallbackModels: ReadonlyArray<ServerProvider["models"][number]>,
   cachedModels: ReadonlyArray<ServerProvider["models"][number]>,
 ): ReadonlyArray<ServerProvider["models"][number]> => {
   const fallbackSlugs = new Set(fallbackModels.map((model) => model.slug));
   // Settings already supply current custom models; cached rows could resurrect removed ones.
-  return [
-    ...fallbackModels,
-    ...cachedModels.filter((model) => !model.isCustom && !fallbackSlugs.has(model.slug)),
-  ];
+  const cached = cachedModels.filter((model) => !model.isCustom && !fallbackSlugs.has(model.slug));
+  return [...withoutAliasedModels(fallbackModels, cached), ...cached];
 };
 
 const BUILT_IN_DRIVER_ORDER: ReadonlyArray<string> = [

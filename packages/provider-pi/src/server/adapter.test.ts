@@ -167,6 +167,7 @@ const afterEvents = (harness: AdapterHarness.AdapterHarness): EventPred => {
 };
 
 interface OpenPiOptions {
+  readonly defaultThinkingLevel?: (model: string) => Effect.Effect<string | undefined>;
   readonly fake?: FakePi;
   readonly forkFake?: FakePi;
   readonly spawner?: ChildProcessSpawner.ChildProcessSpawner["Service"];
@@ -188,6 +189,7 @@ const openPiSession = Effect.fn("PiTest.openSession")(function* (options: OpenPi
   const adapter = yield* makeFakePiAdapter(fake, {
     ...(options.forkFake === undefined ? {} : { forkFake: options.forkFake }),
     ...(options.spawner === undefined ? {} : { spawner: options.spawner }),
+    defaultThinkingLevel: options.defaultThinkingLevel,
     ...(offers === undefined
       ? {}
       : { continuationRequests: { offer: (req) => Queue.offer(offers, req).pipe(Effect.asVoid) } }),
@@ -1218,6 +1220,29 @@ describe("PiAdapter", () => {
     }),
   );
 
+  piTest(
+    "runs a model without a chosen level at the default the picker shows",
+    Effect.gen(function* () {
+      const { fake, thread } = yield* openPi({
+        defaultThinkingLevel: (model) =>
+          Effect.succeed(model === "anthropic/model-a" ? "high" : undefined),
+      });
+      const first = yield* thread.startTurn("Hello pi", {
+        modelSelection: sel("anthropic/model-a"),
+      });
+      assert.equal((yield* fake.takeRequest("set_thinking_level"))["level"], "high");
+      yield* fake.takeRequest("prompt");
+      yield* fake.emitTurnEnd();
+      yield* first.awaitTerminal();
+      yield* thread.startTurn("Hello pi", {
+        modelSelection: sel("anthropic/model-a", [{ id: "thinking", value: "low" }]),
+        runOrdinal: 2,
+      });
+      yield* fake.takeRequest("prompt");
+      assert.deepEqual(fake.promptThinkingLevels, ["high", "low"]);
+    }),
+  );
+
   piEach(
     [false, true, "previous"] as const,
     "resets applied thinking when returning to Pi default (failed first restore: %s)",
@@ -1247,7 +1272,7 @@ describe("PiAdapter", () => {
         yield* first.awaitTerminal();
 
         const inherited = harness.session.providerSession.defaultModel;
-        assert.equal(inherited?.name, "Grok 4.6 (Pi default)");
+        assert.deepEqual([inherited?.slug, inherited?.name], ["xai/grok-4.6", "Grok 4.6"]);
         const thinking = inherited?.capabilities.optionDescriptors?.find(
           (option) => option.id === "thinking",
         );

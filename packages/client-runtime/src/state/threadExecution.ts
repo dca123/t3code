@@ -34,6 +34,7 @@ import {
   isPullRequestWatchTask,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import {
+  findCatalogModel,
   DEFAULT_VARIANT_CHOICE_ID,
   getModelSelectionStringOptionValue,
   getProviderOptionCurrentLabel,
@@ -349,7 +350,7 @@ export function formatModelSelectionEffort(
   models: ReadonlyArray<ServerProviderModel> = [],
   reportedSelection?: ModelSelection | null,
 ): string | null {
-  const caps = models.find((model) => model.slug === selection.model)?.capabilities;
+  const caps = findCatalogModel(models, selection.model)?.capabilities;
   if (!caps) return null;
   const options = withLegacyUltracodeEffort(caps.optionDescriptors, selection.options);
   const current = options ? { ...selection, options } : selection;
@@ -427,7 +428,7 @@ export function resolveSubagentModelTraits(input: {
   readonly providerInstanceId: ProviderInstanceId;
 }) {
   const { modelSlug, selection, provider, providerInstanceId } = input;
-  const providerModel = provider?.models.find((candidate) => candidate.slug === modelSlug);
+  const providerModel = findCatalogModel(provider?.models, modelSlug);
   const selectionSlug = provider
     ? (resolveSelectableModel(provider.driver, selection?.model, provider.models) ??
       selection?.model.trim())

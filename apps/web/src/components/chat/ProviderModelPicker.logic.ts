@@ -1,3 +1,4 @@
+import { findCatalogModel } from "@t3tools/shared/model";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 
 import type { ModelEsque } from "./providerIconUtils";
@@ -8,11 +9,13 @@ export function retainedModelWhileProviderLocked(
     readonly driverKind: ProviderDriverKind;
     readonly enabled: boolean;
     readonly isAvailable: boolean;
-    readonly models: ReadonlyArray<Pick<ModelEsque, "slug" | "name" | "shortName" | "subProvider">>;
+    readonly models: ReadonlyArray<
+      Pick<ModelEsque, "slug" | "aliases" | "name" | "shortName" | "subProvider">
+    >;
   } | null,
   model: string,
 ): ModelEsque | undefined {
   if (!entry || (entry.enabled && entry.isAvailable) || !model) return undefined;
   if (entry.driverKind === "opencode" || entry.driverKind === "antigravity") return undefined;
-  return entry.models.find((candidate) => candidate.slug === model) ?? { slug: model, name: model };
+  return findCatalogModel(entry.models, model) ?? { slug: model, name: model };
 }

@@ -109,16 +109,14 @@ import {
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
 import {
+  PI_INHERIT_MODEL_SLUG,
   PI_STANDARD_SERVICE_TIER,
-  piDefaultModel,
+  PI_UNRESOLVED_DEFAULT_MODEL,
   piModelCapabilities,
 } from "./modelCapabilities.ts";
 
 export const PI_PROVIDER = ProviderDriverKind.make("pi");
 const PI_DRIVER_KIND = PI_PROVIDER;
-
-// Inherit Pi's configured defaultProvider/defaultModel without calling set_model.
-const PI_INHERIT_MODEL_SLUG = "default";
 
 const STREAM_FLUSH_MS = 50;
 const PI_REQUEST_TIMEOUT_MS = 15_000;
@@ -152,6 +150,10 @@ export interface PiAdapterOptions {
       request: ProviderContinuationRequests.ProviderContinuationRequest,
     ) => Effect.Effect<void>;
   };
+  /** The level the picker shows for a model whose selection names none. */
+  readonly defaultThinkingLevel?:
+    | ((model: string) => Effect.Effect<string | undefined>)
+    | undefined;
 }
 
 function commandWaitSummary(title: string, code: number | null): string {
@@ -458,7 +460,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const host = yield* ProviderHost.ProviderHost;
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
-  const { continuationRequests } = options;
+  const { continuationRequests, defaultThinkingLevel = () => Effect.undefined } = options;
 
   const protocolError = (detail: string, payload?: unknown) =>
     new ProviderAdapter.ProviderAdapterProtocolError({
@@ -726,6 +728,8 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
       );
       let appliedModel: string | null = null;
       let appliedThinking: string | null = null;
+      /** The selected model whose default level is in effect; null after an explicit level. */
+      let defaultThinkingFor: string | null = null;
       // Pi reloads extensions (resetting the tier) on paths the adapter cannot see, so a chosen tier
       // is resent every turn; Standard sends a clear only when an earlier tier may still be set.
       let serviceTierMayBeSet = false;
@@ -4086,6 +4090,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             threadState = null;
             appliedModel = null;
             appliedThinking = null;
+            defaultThinkingFor = null;
             appliedSessionName = null;
             baselineModel = null;
             baselineThinking = null;
@@ -4133,7 +4138,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             const provider = recordString(stateModel, "provider");
             const modelId = recordString(stateModel, "id");
             if (provider === undefined || modelId === undefined) {
-              sessionEntity = { ...sessionEntity, defaultModel: piDefaultModel(undefined) };
+              sessionEntity = { ...sessionEntity, defaultModel: PI_UNRESOLVED_DEFAULT_MODEL };
             } else {
               baselineModel = { provider, modelId };
               const model =
@@ -4142,15 +4147,17 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                     recordString(candidate, "provider") === provider &&
                     recordString(candidate, "id") === modelId,
                 ) ?? stateModel;
+              const slug = `${provider}/${modelId}`;
               sessionEntity = {
                 ...sessionEntity,
-                defaultModel: piDefaultModel({
-                  name: recordString(model, "name") ?? `${provider}/${modelId}`,
+                defaultModel: {
+                  slug,
+                  name: recordString(model, "name") ?? slug,
                   capabilities: piModelCapabilities(
                     model,
-                    recordString(stateData, "thinkingLevel"),
+                    (yield* defaultThinkingLevel(slug)) ?? recordString(stateData, "thinkingLevel"),
                   ),
-                }),
+                },
               };
             }
           }
@@ -4273,6 +4280,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               PI_SESSION_TIMEOUT_MS,
             );
             appliedThinking = null;
+            defaultThinkingFor = null;
             contextWindow = rememberModelContextWindow(restoredModel);
             appliedModel = null;
             const updatedAt = yield* DateTime.now;
@@ -4282,14 +4290,6 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               driver: PI_PROVIDER,
               providerSession: sessionEntity,
             });
-          }
-          if (
-            thinking === undefined &&
-            baselineThinking !== null &&
-            appliedThinking !== baselineThinking
-          ) {
-            yield* request({ type: "set_thinking_level", level: baselineThinking });
-            appliedThinking = baselineThinking;
           }
         } else if (modelDrifted || modelSelection.model !== appliedModel) {
           // Extensions and models.json edits can add providers after the first discovery.
@@ -4308,6 +4308,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           );
           // Pi resets thinking to the target model's configured default on set_model.
           appliedThinking = null;
+          defaultThinkingFor = null;
           contextWindow = rememberModelContextWindow(selectedModel);
           appliedModel = modelSelection.model;
           const updatedAt = yield* DateTime.now;
@@ -4318,14 +4319,21 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             providerSession: sessionEntity,
           });
         }
-        if (
-          thinking !== undefined &&
-          thinking !== appliedThinking &&
-          PI_THINKING_LEVELS.has(thinking)
-        ) {
-          yield* request({ type: "set_thinking_level", level: thinking });
-          appliedThinking = thinking;
+        // Pi extensions can change an unset level mid-session, so apply the default once per model.
+        const needsDefault = thinking === undefined && defaultThinkingFor !== modelSelection.model;
+        const inherits = modelSelection.model === PI_INHERIT_MODEL_SLUG;
+        const level = needsDefault
+          ? ((yield* defaultThinkingLevel(
+              inherits && baselineModel !== null
+                ? `${baselineModel.provider}/${baselineModel.modelId}`
+                : modelSelection.model,
+            )) ?? (inherits ? baselineThinking : null))
+          : thinking;
+        if (level != null && level !== appliedThinking && PI_THINKING_LEVELS.has(level)) {
+          yield* request({ type: "set_thinking_level", level });
+          appliedThinking = level;
         }
+        defaultThinkingFor = thinking === undefined ? modelSelection.model : null;
         const requestedTier = getModelSelectionStringOptionValue(modelSelection, "serviceTier");
         const serviceTier =
           requestedTier === undefined || requestedTier === PI_STANDARD_SERVICE_TIER
@@ -5331,6 +5339,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                       lastNativeThreadId = forkSessionFile;
                       appliedModel = null;
                       appliedThinking = null;
+                      defaultThinkingFor = null;
                       appliedSessionName = null;
                       lastKnownLeaf = leafId;
                       leafCursorStale = forkListing === null;
@@ -5934,9 +5943,12 @@ export type PiAdapterDriverEnv =
   | McpProviderSessions.McpProviderSessions
   | ProviderHost.ProviderHost;
 
-export const PiAdapterDriver: ProviderAdapterDriver<PiSettings, PiAdapterDriverEnv> = {
+export const PiAdapterDriver = {
   create: Effect.fn("PiAdapterDriver.create")(
-    function* (input: ProviderAdapterDriverCreateInput<PiSettings>) {
+    function* (
+      input: ProviderAdapterDriverCreateInput<PiSettings> &
+        Pick<PiAdapterOptions, "defaultThinkingLevel">,
+    ) {
       const hostEnvironment = yield* HostProcess.Environment;
       const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
       return yield* makePiAdapter({
@@ -5944,6 +5956,7 @@ export const PiAdapterDriver: ProviderAdapterDriver<PiSettings, PiAdapterDriverE
         settings: { ...input.config, enabled: input.enabled },
         environment: yield* mergeProviderInstanceEnvironment(input.environment, hostEnvironment),
         continuationRequests,
+        defaultThinkingLevel: input.defaultThinkingLevel,
       });
     },
     (effect, input) =>
@@ -5959,4 +5972,4 @@ export const PiAdapterDriver: ProviderAdapterDriver<PiSettings, PiAdapterDriverE
         ),
       ),
   ),
-};
+} satisfies ProviderAdapterDriver<PiSettings, PiAdapterDriverEnv>;
