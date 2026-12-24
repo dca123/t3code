@@ -254,12 +254,16 @@ it("uses the environment's composer order for equivalent Opus routes without ove
   await search.fill(piModel.name);
   await expect.element(firstOption).toHaveAccessibleName(piRoute);
   await search.fill("");
+  // With a favorite in the list, the picker opens to favorites until the user chooses otherwise.
   const onlyFavorites = page.getByRole("button", { name: "Favorites only" });
-  await onlyFavorites.click();
+  await expect.element(onlyFavorites).toHaveAttribute("aria-pressed", "true");
   await expect.element(firstOption).toHaveAccessibleName(piRoute);
   await expect
     .element(page.getByRole("option", { name: antigravityRoute }))
     .not.toBeInTheDocument();
+  await search.fill("opus");
+  await expect.element(page.getByRole("option", { name: antigravityRoute })).toBeVisible();
+  await search.fill("");
   await userEvent.keyboard("{Escape}");
   await page.getByRole("button", { name: codexModel.name }).click();
   await expect.element(onlyFavorites).toHaveAttribute("aria-pressed", "true");
@@ -272,6 +276,9 @@ it("uses the environment's composer order for equivalent Opus routes without ove
   await expect.element(firstOption).toHaveAccessibleName(otherPiModel.name);
   await onlyFavorites.click();
   await expect.element(page.getByRole("option", { name: antigravityRoute })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await page.getByRole("button", { name: codexModel.name }).click();
+  await expect.element(onlyFavorites).toHaveAttribute("aria-pressed", "false");
 });
 
 it("locks background scroll on the owning pop-out window instead of the main window", async () => {
