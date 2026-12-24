@@ -33,6 +33,8 @@
       // release-desktop.yml runs the desktop launch check through xvfb-run, which knip
       // does not trace.
       "entry": [
+        // Run directly to publish fork macOS releases.
+        "fork-distribution/release-local.mjs",
         // These fixture scripts are injected into a browser page by path.
         "fixtures/*/*.js",
         "knip-schemas.ts",
