@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ServerSelfUpdateError } from "@t3tools/contracts/server";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SecretResolverCore from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
@@ -23,6 +24,7 @@ import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as CloudManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
+import * as ServerSelfUpdate from "../cloud/selfUpdate.ts";
 import * as ServerConfig from "../config.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -311,6 +313,13 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(PullRequestSyncReactor.layer),
   Layer.provide(layerPeersAndHandoff),
+  Layer.provide(
+    Layer.succeed(ServerSelfUpdate.ServerSelfUpdate, {
+      update: () => Effect.fail(new ServerSelfUpdateError({ reason: "Not updatable." })),
+      commitDesktopUpdate: () =>
+        Effect.fail(new ServerSelfUpdateError({ reason: "Not updatable." })),
+    }),
+  ),
 );
 
 const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");

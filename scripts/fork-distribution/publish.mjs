@@ -1,10 +1,7 @@
-import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
-import * as NodeStreamPromises from "node:stream/promises";
-import * as NodeURL from "node:url";
 
 const repository = "dca123/t3code";
 const repoApi = `https://api.github.com/repos/${repository}`;
@@ -26,10 +23,10 @@ function compareVersions(left, right) {
 }
 
 export function github(token) {
-  async function request(url, { method = "GET", headers, body, optional, download } = {}) {
+  async function request(url, { method = "GET", headers, body, optional } = {}) {
     const response = await fetch(url, {
       method,
-      redirect: download ? "follow" : "error",
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: "application/vnd.github+json",
@@ -40,7 +37,7 @@ export function github(token) {
     });
     if (response.status === 404 && optional) return null;
     requireThat(response.ok, `GitHub ${method} ${new URL(url).pathname}: HTTP ${response.status}`);
-    return download ? response.body : response.json();
+    return response.json();
   }
 
   return {
@@ -69,7 +66,6 @@ export function github(token) {
           body: NodeFS.createReadStream(asset.file),
         },
       ),
-    download: (path) => request(`${repoApi}${path}`, { download: true }),
   };
 }
 
@@ -103,7 +99,7 @@ export async function publishRelease(api, { version, commit, assets, notes }) {
     const main = await api.read("/git/ref/heads/main");
     requireThat(
       main.object.type === "commit" && main.object.sha === commit,
-      "Fork main moved; dispatch a new build",
+      "Fork main moved; rerun to build the new commit",
     );
   }
 
@@ -227,94 +223,4 @@ export function releaseAssets(dir, version) {
     localAsset(dir, `T3-Code-${version}-mac-arm64.zip`, "application/zip"),
     localAsset(dir, "latest-mac.yml", "application/yaml"),
   ]);
-}
-
-async function main() {
-  const { GH_TOKEN: token, ...env } = process.env;
-  const {
-    GITHUB_ACTIONS,
-    GITHUB_EVENT_NAME,
-    GITHUB_REPOSITORY,
-    GITHUB_REF,
-    GITHUB_SHA: commit,
-    GITHUB_RUN_ID: run,
-    RUNNER_TEMP: temp,
-    FORK_PUBLISH,
-    FORK_BUILD_VERSION: version,
-    SIGNED_ID: id,
-    SIGNED_DIGEST: digest,
-    SIGNED_ZIP_SHA256: zipSHA256,
-    SIGNED_MANIFEST_SHA256: manifestSHA256,
-  } = env;
-  requireThat(
-    GITHUB_ACTIONS === "true" &&
-      GITHUB_EVENT_NAME === "workflow_dispatch" &&
-      GITHUB_REPOSITORY === repository &&
-      GITHUB_REF === "refs/heads/main" &&
-      FORK_PUBLISH === "true" &&
-      token,
-    "Publication requires an opted-in manual workflow on the fork's main",
-  );
-  requireThat(
-    version &&
-      !version.startsWith("v") &&
-      stableVersion(version) &&
-      /^[0-9a-f]{40}$/.test(commit) &&
-      /^[1-9][0-9]*$/.test(run) &&
-      /^[1-9][0-9]*$/.test(id) &&
-      [digest, zipSHA256, manifestSHA256].every((sha256) => /^[0-9a-f]{64}$/.test(sha256)) &&
-      temp,
-    "Missing or invalid verified artifact receipt",
-  );
-  const api = github(token);
-  const endpoint = `/actions/artifacts/${id}`;
-  const artifact = await api.read(endpoint);
-  requireThat(
-    String(artifact.id) === id &&
-      artifact.expired === false &&
-      artifact.digest === `sha256:${digest}` &&
-      String(artifact.workflow_run?.id) === run &&
-      artifact.workflow_run.head_sha === commit &&
-      artifact.workflow_run.head_branch === "main",
-    "GitHub artifact metadata does not match the verified artifact from this workflow run",
-  );
-
-  const scratch = await NodeFSP.mkdtemp(NodePath.join(temp, "fork-publish-"));
-  try {
-    const archive = NodePath.join(scratch, "signed.zip");
-    const releaseDir = NodePath.join(scratch, "release");
-    await NodeStreamPromises.pipeline(
-      await api.download(`${endpoint}/zip`),
-      NodeFS.createWriteStream(archive, { flags: "wx", mode: 0o600 }),
-    );
-    NodeChildProcess.execFileSync(
-      process.execPath,
-      [
-        NodeURL.fileURLToPath(new URL("./mac.mjs", import.meta.url)),
-        "prepare-release",
-        archive,
-        digest,
-        version,
-        commit,
-        releaseDir,
-      ],
-      { env, stdio: "inherit" },
-    );
-    const [zip, manifest] = await releaseAssets(releaseDir, version);
-    requireThat(
-      zip.digest === `sha256:${zipSHA256}` && manifest.digest === `sha256:${manifestSHA256}`,
-      "Downloaded release files differ from the files verified by the signer",
-    );
-    await publishRelease(api, { version, commit, assets: [zip, manifest] });
-    console.log(`Verified assets for https://github.com/${repository}/releases/tag/v${version}`);
-  } finally {
-    await NodeFSP.rm(scratch, { recursive: true, force: true });
-  }
-}
-
-if (process.argv[1] === NodeURL.fileURLToPath(import.meta.url)) {
-  await main().catch((error) => {
-    console.error(error.message);
-    process.exitCode = 1;
-  });
 }

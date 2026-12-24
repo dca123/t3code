@@ -3344,6 +3344,8 @@
   "81c1f92a33fcdda4": [["count", "plural", { "one": ["Tried to check environment preferences ", ["count"], " time"], "other": ["Tried to check environment preferences ", ["count"], " times"] }]],
   "a6d75673728ca8b7": [["count", "plural", { "one": ["Updated environment preferences ", ["count"], " time"], "other": ["Updated environment preferences ", ["count"], " times"] }]],
   "4c021f76b1e2d51b": [["count", "plural", { "one": ["Tried to update environment preferences ", ["count"], " time"], "other": ["Tried to update environment preferences ", ["count"], " times"] }]],
+  "53a6ad0ed3b3491b": [["count", "plural", { "one": ["Updated T3 Code ", ["count"], " time"], "other": ["Updated T3 Code ", ["count"], " times"] }]],
+  "53a7940d92e84492": [["count", "plural", { "one": ["Tried to update T3 Code ", ["count"], " time"], "other": ["Tried to update T3 Code ", ["count"], " times"] }]],
   "5c1b76d71d997bd9": [["count", "plural", { "one": ["Checked themes ", ["count"], " time"], "other": ["Checked themes ", ["count"], " times"] }]],
   "1b154eba05367b3e": [["count", "plural", { "one": ["Tried to check themes ", ["count"], " time"], "other": ["Tried to check themes ", ["count"], " times"] }]],
   "bc21d23c12125114": [["count", "plural", { "one": ["Set the theme ", ["count"], " time"], "other": ["Set the theme ", ["count"], " times"] }]],
@@ -4673,6 +4675,7 @@
       { "completed": "Updated environment preferences", "declined": "Declined to update environment preferences", "failed": "Failed to update environment preferences", "inProgress": "Updating environment preferences", "other": "Updating environment preferences", "stopped": "Stopped updating environment preferences" }
     ]
   ],
+  "26b475cac9491f20": [["status", "select", { "completed": "Updated T3 Code", "declined": "Declined to update T3 Code", "failed": "Failed to update T3 Code", "inProgress": "Updating T3 Code", "other": "Updating T3 Code", "stopped": "Stopped updating T3 Code" }]],
   "35b40dd99a4a2512": [["status", "select", { "completed": "Read themes", "declined": "Declined to read themes", "failed": "Failed to read themes", "inProgress": "Reading themes", "other": "Reading themes", "stopped": "Stopped reading themes" }]],
   "77f5e6e1d0b12cc4": [["status", "select", { "completed": "Set the theme", "declined": "Declined to set the theme", "failed": "Failed to set the theme", "inProgress": "Setting the theme", "other": "Setting the theme", "stopped": "Stopped setting the theme" }]],
   "51963f5d0bd9ccdf": [["status", "select", { "completed": "Listed MCP servers", "declined": "Declined to list MCP servers", "failed": "Failed to list MCP servers", "inProgress": "Listing MCP servers", "other": "Listing MCP servers", "stopped": "Stopped listing MCP servers" }]],

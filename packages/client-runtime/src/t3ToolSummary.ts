@@ -1597,6 +1597,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "app-update": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Updated T3 Code ${{ count }} time`,
+                other: part`Updated T3 Code ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to update T3 Code ${{ count }} time`,
+                other: part`Tried to update T3 Code ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "theme-read": {
       const count = selected.length;
       label = done

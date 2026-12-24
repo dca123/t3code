@@ -9,9 +9,11 @@ import type {
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { ProjectId, SecretRef } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSelfUpdateError } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as ServerSelfUpdate from "../../../cloud/selfUpdate.ts";
 import * as Environment from "../../../environment/ServerEnvironment.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
@@ -29,6 +31,8 @@ import { withWorkspaceModels } from "../../OrchestratorMcpService.ts";
 import { readCaller, unavailable } from "../../threadAccess.ts";
 import { EnvironmentToolkit } from "./tools.ts";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
+
+const UPDATE_REPLY_GRACE = "3 seconds";
 
 function cutInstructions(text: string, limit: number) {
   const kept = graphemePrefixByCodePoints(text, limit);
@@ -357,6 +361,39 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
         );
       }),
     ),
+  ),
+  t3_environment_update: McpToolAccess.writesEnvironment(({ targetVersion }, check) =>
+    Effect.gen(function* () {
+      const { descriptor } = yield* access;
+      const update = {
+        environmentId: descriptor.environmentId,
+        label: descriptor.label,
+        previousVersion: descriptor.serverVersion,
+      };
+      if (descriptor.serverVersion === targetVersion)
+        return { ...update, targetVersion, status: "current" as const };
+      const selfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
+      const updateFailed = (error: ServerSelfUpdateError) =>
+        new OrchestratorMcpFailure({ code: "orchestration_error", message: error.message });
+      const prepared = yield* selfUpdate
+        .update({ targetVersion })
+        .pipe(Effect.mapError(updateFailed));
+      if (prepared.desktopUpdateToken !== undefined) {
+        // The download can take minutes, and the caller's access may have changed meanwhile.
+        yield* check;
+        // Installing stops this server, so the reply has to leave first.
+        yield* selfUpdate.commitDesktopUpdate(prepared.desktopUpdateToken).pipe(
+          Effect.delay(UPDATE_REPLY_GRACE),
+          Effect.catch((error) =>
+            Effect.logWarning("Could not install the update an agent asked for.", {
+              reason: error.message,
+            }),
+          ),
+          Effect.forkDetach,
+        );
+      }
+      return { ...update, targetVersion: prepared.targetVersion, status: "restarting" as const };
+    }),
   ),
   t3_model_preferences_read: McpToolAccess.reads(({ providerInstanceId }) =>
     Effect.gen(function* () {
