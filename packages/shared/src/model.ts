@@ -532,7 +532,7 @@ export function readCustomModelEntries(value: unknown): CustomModelDefinition[] 
   return entries;
 }
 
-function toCustomModelSetting(entry: CustomModelDefinition): CustomModelSetting {
+export function toCustomModelSetting(entry: CustomModelDefinition): CustomModelSetting {
   const descriptors = entry.capabilities?.optionDescriptors ?? [];
   const name = entry.name !== entry.slug ? entry.name : undefined;
   if (!name && descriptors.length === 0) return entry.slug;

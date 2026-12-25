@@ -64,7 +64,7 @@ import {
   providerModelKey,
   sortModelsForProviderInstance,
   sortProviderModelItems,
-} from "../../modelOrdering";
+} from "@t3tools/client-runtime/model-ordering";
 import { hasRuntimeModelCatalog } from "../../providerModels";
 import type { ProviderInstanceId, ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";

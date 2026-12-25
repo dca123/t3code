@@ -184,7 +184,7 @@ const BackgroundWaitTool = Tool.make("t3_background_wait", {
 
 const ScheduleTaskTool = Tool.make("schedule_task", {
   description:
-    "Run a prompt at a clock time or on a recurring clock schedule. Specify `destination.type=new_thread` with `target` to choose the model and thinking, or `existing_thread` with `threadId=current` to continue here using this thread's model. A run waits for a busy turn; `sendMode=auto` steers a continued thread. `scheduledTaskId` updates only given fields; `enabled=false` pauses. Report the next run time without running the prompt now. For external requests, use `wake_on_webhook`.",
+    "Only if the user asks to schedule; to watch and report back, wait in this session. Run a prompt at a clock time or on a recurring clock schedule. Specify `destination.type=new_thread` with `target` to choose the model and thinking, or `existing_thread` with `threadId=current` to continue here using this thread's model. A run waits for a busy turn; `sendMode=auto` steers a continued thread. `scheduledTaskId` updates only given fields; `enabled=false` pauses. Report the next run time without running the prompt now. For external requests, use `wake_on_webhook`.",
   parameters: OrchestratorMcpSaveScheduledTaskInput,
   success: OrchestratorMcpScheduleTaskResult,
   failure: OrchestratorMcpFailure,

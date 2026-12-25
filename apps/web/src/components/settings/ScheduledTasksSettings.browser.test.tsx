@@ -404,6 +404,25 @@ describe("ScheduledTasksSettings", () => {
     );
   });
 
+  it.each([
+    { runs: "in new threads", boundThread: false, hidden: "gpt-5.4", name: "GPT-5.4" },
+    { runs: "in one thread", boundThread: true, hidden: "gpt-5.5", name: "Bound model" },
+  ])("names the hidden model of a task that runs $runs", async ({ boundThread, hidden, name }) => {
+    const selection = setupEffortTask();
+    if (boundThread) state.tasks = [task];
+    state.settings = {
+      ...state.settings,
+      providerModelPreferences: {
+        [selection.instanceId]: { hiddenModels: [hidden], modelOrder: [] },
+      },
+    };
+    await using _screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    await expect.element(page.getByRole("button", { name: "Save task" })).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name, exact: true }), { timeout: 3_000 })
+      .toBeVisible();
+  });
+
   it("shows loading instead of disconnected while a machine's config is pending", async () => {
     setup();
     state.connected = false;

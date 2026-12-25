@@ -50,8 +50,6 @@ import {
   LockIcon,
   LockOpenIcon,
 } from "lucide-react";
-import * as Arr from "effect/Array";
-import * as Result from "effect/Result";
 import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { AcpRegistryUrlAuthAction } from "@t3tools/contracts/acpRegistry";
@@ -68,9 +66,10 @@ import {
   type CustomModelChange,
 } from "@t3tools/contracts/settings";
 import type { SecretReference } from "@t3tools/contracts/secretReference";
-import type { ServerProvider, ServerProviderModel } from "@t3tools/contracts/server";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
-import { type CustomModelDefinition, readCustomModelEntries } from "@t3tools/shared/model";
+import { readInstanceCustomModels } from "@t3tools/client-runtime/custom-model-editor";
+import { providerModelsForDisplay } from "@t3tools/client-runtime/provider-models";
 import { cn } from "../../lib/utils";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { normalizeProviderAccentColor } from "../../providerInstances";
@@ -109,33 +108,6 @@ function ProviderStatusDiagnostic({
 }) {
   if (!detail) return children;
   return <SharedTooltipTrigger render={children} label={detail} />;
-}
-
-function deriveProviderModelsForDisplay(input: {
-  readonly liveModels: ReadonlyArray<ServerProviderModel> | undefined;
-  readonly customModels: ReadonlyArray<CustomModelDefinition>;
-}): ReadonlyArray<ServerProviderModel> {
-  const liveCustomModelsBySlug = new Map(
-    Arr.filterMap(input.liveModels ?? [], (model) =>
-      model.isCustom ? Result.succeed([model.slug, model] as const) : Result.failVoid,
-    ),
-  );
-  const serverModels = input.liveModels?.filter((model) => !model.isCustom) ?? [];
-  const serverSlugs = new Set(serverModels.map((model) => model.slug));
-  const customModels = input.customModels.flatMap((entry) =>
-    serverSlugs.has(entry.slug)
-      ? []
-      : [
-          {
-            slug: entry.slug,
-            name: entry.name,
-            isCustom: true,
-            capabilities:
-              entry.capabilities ?? liveCustomModelsBySlug.get(entry.slug)?.capabilities ?? null,
-          },
-        ],
-  );
-  return [...serverModels, ...customModels];
 }
 
 function ProviderAuthEmail(props: { readonly email: string | undefined }) {
@@ -614,7 +586,6 @@ interface ProviderInstanceCardProps {
 
 const EMPTY_ACP_PROJECTS: NonNullable<ProviderInstanceCardProps["acpProjects"]> = [];
 const NO_SECRET_SOURCES: ReadonlyArray<SecretSource> = [];
-const NO_CUSTOM_MODELS: ReadonlyArray<CustomModelDefinition> = [];
 
 /** Unknown drivers stay read-only to preserve fork config. projectOverride switches affect only the
  * project, not instance.enabled. */
@@ -714,18 +685,8 @@ export function ProviderInstanceCard({
   const driverKind: ProviderDriverKind | null = isProviderDriverKind(instance.driver)
     ? instance.driver
     : null;
-  const storedCustomModels =
-    instance.config !== null && typeof instance.config === "object"
-      ? (instance.config as Record<string, unknown>).customModels
-      : undefined;
-  const customModels =
-    instance.driver === "antigravity"
-      ? NO_CUSTOM_MODELS
-      : readCustomModelEntries(storedCustomModels);
-  const modelsForDisplay = deriveProviderModelsForDisplay({
-    liveModels: liveProvider?.models,
-    customModels,
-  });
+  const customModels = readInstanceCustomModels(instance);
+  const modelsForDisplay = providerModelsForDisplay(liveProvider?.models, customModels);
   const updateDisplayName = (value: string) => onUpdate(withProviderDisplayName(instance, value));
 
   const updateEnabled = (value: boolean) => {
