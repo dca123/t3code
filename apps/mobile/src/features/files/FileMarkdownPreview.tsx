@@ -7,15 +7,11 @@ import { resolveMobileMarkdownMediaSource } from "../../lib/markdownMediaSource"
 import { getBrowseDirectoryPath } from "@t3tools/client-runtime/state/projects";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { View } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
-import {
-  LARGE_MARKDOWN_CHUNK_MAX_CHARS,
-  splitMarkdown,
-  withMarkdownDefinitions,
-} from "@t3tools/shared/markdownChunks";
+import { splitMarkdown, withMarkdownDefinitions } from "@t3tools/shared/markdownChunks";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 
@@ -99,6 +95,34 @@ export function useMarkdownPreviewStyles(): MarkdownPreviewStyles {
       monoFontFamily,
     },
   };
+}
+
+const SPLIT_SLICE_MS = 24;
+
+/** The file's pieces so far. Splitting megabytes takes seconds here, so later ones follow in slices. */
+function useMarkdownSplit(markdown: string) {
+  const [current, setCurrent] = useState(() => ({
+    markdown,
+    split: splitMarkdown(markdown, { budgetMs: SPLIT_SLICE_MS }),
+  }));
+  let { split } = current;
+  if (current.markdown !== markdown) {
+    split = splitMarkdown(markdown, { budgetMs: SPLIT_SLICE_MS });
+    setCurrent({ markdown, split });
+  }
+  const pending = !split.tooLarge && split.end < markdown.length;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- goes on splitting on a timer, so touches are handled between slices
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() =>
+      setCurrent({
+        markdown,
+        split: splitMarkdown(markdown, { previous: split, budgetMs: SPLIT_SLICE_MS }),
+      }),
+    );
+    return () => clearTimeout(timer);
+  }, [markdown, split, pending]);
+  return split;
 }
 
 export function FileMarkdownPreview(props: {
@@ -289,11 +313,14 @@ export function FileMarkdownPreview(props: {
       <VideoPreviewModal source={expandedVideo} onRequestClose={() => setExpandedVideo(null)} />
     </>
   );
-  const markdown = maskMarkdownFrontmatter(props.markdown);
 
-  // Only chunks near the viewport mount, so only they pay for the JS rewrites and native parse.
-  const { chunks, definitions } = splitMarkdown(markdown);
-  if (chunks.some((chunk) => chunk.text.length > LARGE_MARKDOWN_CHUNK_MAX_CHARS)) {
+  // Only pieces near the viewport mount, so only they pay for the JS rewrites and native parse.
+  const {
+    pieces: splitPieces,
+    definitions,
+    tooLarge,
+  } = useMarkdownSplit(maskMarkdownFrontmatter(props.markdown));
+  if (tooLarge) {
     return (
       <SourceFileSurface
         contents={props.markdown}
@@ -304,9 +331,9 @@ export function FileMarkdownPreview(props: {
   }
   let firstLine = 1;
   const pieces = [];
-  for (const chunk of chunks) {
-    pieces.push({ ...chunk, firstLine });
-    firstLine += chunk.lines;
+  for (const piece of splitPieces) {
+    pieces.push({ ...piece, firstLine });
+    firstLine += piece.lines;
   }
   return (
     <View className="flex-1 bg-sheet">
@@ -315,15 +342,16 @@ export function FileMarkdownPreview(props: {
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={refreshControl}
         data={pieces}
-        keyExtractor={(_chunk, index) => String(index)}
+        extraData={definitions}
+        keyExtractor={(_piece, index) => String(index)}
         estimatedItemSize={
           (styles.nativeTextStyle.lineHeight *
-            chunks.reduce((lines, chunk) => lines + chunk.lines, 0)) /
-          chunks.length
+            pieces.reduce((lines, piece) => lines + piece.lines, 0)) /
+          pieces.length
         }
         recycleItems={false}
         contentContainerStyle={{ paddingHorizontal: 18, paddingVertical: 18 }}
-        ItemSeparatorComponent={ChunkSeparator}
+        ItemSeparatorComponent={PieceSeparator}
         renderItem={({ item }) => (
           <View className="mx-auto w-full max-w-[760px]">
             {draftKey === null ? (
@@ -362,6 +390,6 @@ export function FileMarkdownPreview(props: {
   );
 }
 
-function ChunkSeparator() {
+function PieceSeparator() {
   return <View className="h-5" />;
 }

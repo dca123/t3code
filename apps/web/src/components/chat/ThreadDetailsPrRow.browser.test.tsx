@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   title: "Test PR",
   issuesSupported: false,
   isDraft: false,
+  unresolvedThreadsBlockMerge: false,
   headSha: "shown-head",
   mergeQueueEnabled: false,
   status: "success" as PullRequestCheck["status"],
@@ -70,6 +71,7 @@ const queryData = () => ({
   title: state.title,
   state: "open",
   isDraft: state.isDraft,
+  unresolvedThreadsBlockMerge: state.unresolvedThreadsBlockMerge,
   headSha: state.headSha,
   mergeability: "mergeable",
   mergeQueueEnabled: state.mergeQueueEnabled,
@@ -293,6 +295,29 @@ it("disables Merge and settle for a merge queue without disabling plain Merge", 
   await expect.element(page.getByRole("menuitem", { name: "Merge and settle" })).toBeDisabled();
 });
 
+it("names the unresolved threads that block a merge instead of asking to confirm it", async () => {
+  await using screen = await setup();
+  state.unresolvedThreadsBlockMerge = true;
+  await act(async () => {
+    await screen.rerender(
+      <ThreadDetailsPrRow
+        threadRef={threadRef}
+        pr={null}
+        number={1}
+        status={null}
+        project={repositoryProject}
+        label="Test PR"
+        onOpen={vi.fn()}
+      />,
+    );
+  });
+  await expect
+    .element(screen.getByRole("button", { name: "Merge" }))
+    .toHaveAccessibleDescription("Resolve all threads before merging");
+  await clickButton(screen.container, "Merge");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+});
+
 async function setup() {
   state.perform.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
   state.checkoutError = null;
@@ -309,6 +334,7 @@ async function setup() {
   state.headSha = "shown-head";
   state.mergeQueueEnabled = false;
   state.isDraft = false;
+  state.unresolvedThreadsBlockMerge = false;
   state.status = "success";
   state.extraStatus = null;
   state.mergeMethods = ["merge"];

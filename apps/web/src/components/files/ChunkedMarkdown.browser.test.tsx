@@ -1,5 +1,4 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { splitMarkdown } from "@t3tools/shared/markdownChunks";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -7,6 +6,9 @@ import { buildMessageContext } from "~/lib/composerContextRecords";
 import "~/index.css";
 import { act, render } from "../../../test/render";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
+import { markdownPieces } from "./markdownPieces";
+
+const markdown = "---\ntitle: Rollout\n---\n\n**Staging checklist**\n\nProduction checklist";
 
 it("collects rendered passages in the owning draft and edits or deletes their highlights", async () => {
   const target = {
@@ -18,9 +20,8 @@ it("collects rendered passages in the owning draft and edits or deletes their hi
   await using screen = await render(
     <div className="flex h-[420px] w-[600px] flex-col">
       <ChunkedMarkdown
-        {...splitMarkdown(
-          "---\ntitle: Rollout\n---\n\n**Staging checklist**\n\nProduction checklist",
-        )}
+        text={markdown}
+        pieces={markdownPieces(markdown, false)}
         cwd="/workspace"
         relativePath="docs/rollout.md"
         threadRef={target}

@@ -9,6 +9,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { modelPickerModelKey } from "./modelPickerKeys";
@@ -26,6 +27,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   isSelected: boolean;
   showNewBadge?: boolean;
   unavailable?: boolean;
+  notice?: string | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
@@ -46,50 +48,60 @@ export const ModelListRow = memo(function ModelListRow(props: {
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        {props.provider ? (
-          <span className="flex size-5 shrink-0 items-center justify-center">
-            <ProviderInstanceIcon
-              driverKind={props.provider.driverKind}
-              model={props.slug}
-              displayName={props.provider.displayName}
-              acpRegistryAgentId={props.provider.acpRegistryAgentId}
-              acpRegistryIconUrl={props.provider.acpRegistryIconUrl}
-              iconClassName={cn(
-                resolveModelMaker(props.provider.driverKind, props.slug) ? "size-5" : "size-4",
-                "fill-current text-foreground",
-              )}
-            />
-          </span>
-        ) : null}
-        <div
-          className="min-w-0 truncate text-sm font-normal leading-snug"
-          // Names the row in full on hover only when it is cut off.
-          onPointerEnter={(event) => {
-            const name = event.currentTarget;
-            name.title = name.scrollWidth > name.clientWidth ? props.name : "";
-          }}
-        >
-          {props.name}
-        </div>
-        {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-        {props.route ? (
-          <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
-            {props.route}
-          </span>
-        ) : null}
-        {props.showNewBadge ? (
-          <span
-            className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
-            aria-label={gt`New model`}
+      {props.provider ? (
+        <span className="flex size-5 shrink-0 items-center justify-center">
+          <ProviderInstanceIcon
+            driverKind={props.provider.driverKind}
+            model={props.slug}
+            displayName={props.provider.displayName}
+            acpRegistryAgentId={props.provider.acpRegistryAgentId}
+            acpRegistryIconUrl={props.provider.acpRegistryIconUrl}
+            iconClassName={cn(
+              resolveModelMaker(props.provider.driverKind, props.slug) ? "size-5" : "size-4",
+              "fill-current text-foreground",
+            )}
+          />
+        </span>
+      ) : null}
+      <div className="min-w-0 flex-1 text-left">
+        <div className="flex min-w-0 items-center gap-2">
+          <div
+            className="min-w-0 truncate text-sm font-normal leading-snug"
+            // Names the row in full on hover only when it is cut off.
+            onPointerEnter={(event) => {
+              const name = event.currentTarget;
+              name.title = name.scrollWidth > name.clientWidth ? props.name : "";
+            }}
           >
-            {gt({ context: "badge on a newly added model" })`New`}
-          </span>
-        ) : null}
-        {props.unavailable ? (
-          <Badge variant="outline" size="sm">
-            <T context="badge on a model that cannot be selected">Unavailable</T>
-          </Badge>
+            {props.name}
+          </div>
+          {props.isSelected ? <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+          {props.route ? (
+            <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
+              {props.route}
+            </span>
+          ) : null}
+          {props.showNewBadge ? (
+            <span
+              className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
+              aria-label={gt`New model`}
+            >
+              {gt({ context: "badge on a newly added model" })`New`}
+            </span>
+          ) : null}
+          {props.unavailable ? (
+            <Badge variant="outline" size="sm">
+              <T context="badge on a model that cannot be selected">Unavailable</T>
+            </Badge>
+          ) : null}
+        </div>
+        {props.notice ? (
+          <div
+            className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word"
+            dir={textDirection(props.notice)}
+          >
+            {props.notice}
+          </div>
         ) : null}
       </div>
 

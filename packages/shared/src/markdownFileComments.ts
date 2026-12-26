@@ -20,6 +20,9 @@ export type MarkdownFileCommentSource = {
   readonly firstLine: number;
 };
 
+// Parsing a whole file is slow, and every highlight redraw asks for the same source again.
+const sourceTexts = new WeakMap<MarkdownFileCommentSource, ReturnType<typeof readSourceText>>();
+
 export type MarkdownFileComment = Omit<ReviewCommentContextRecord, "text">;
 
 function quoteRanges(rendered: string, text: string) {
@@ -31,7 +34,13 @@ function quoteRanges(rendered: string, text: string) {
   return ranges;
 }
 
-function sourceText(markdown: string) {
+function sourceText(source: MarkdownFileCommentSource) {
+  let text = sourceTexts.get(source);
+  if (!text) sourceTexts.set(source, (text = readSourceText(source.markdown)));
+  return text;
+}
+
+function readSourceText(markdown: string) {
   let rendered = "";
   let space = false;
   const lines: { start: number; end: number; line: number }[] = [];
@@ -108,7 +117,7 @@ export function captureMarkdownFileComment(
   const displayMatches = quoteRanges(rendered, text);
   const occurrence = displayMatches.findIndex(({ start }) => start === selectionStart);
   if (occurrence < 0) return null;
-  const projection = sourceText(source.markdown);
+  const projection = sourceText(source);
   const sourceMatches = quoteRanges(projection.rendered, text);
   if (sourceMatches.length !== displayMatches.length) return null;
   const match = sourceMatches[occurrence];

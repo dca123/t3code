@@ -215,7 +215,11 @@ export function ThreadDetailsPrRow({
     pendingAction === "ready" || pendingAction === "merge"
       ? pendingAction
       : resolveThreadPanelPullRequestAction(detail);
-  if (mergeChoice !== null && rowAction !== "merge") {
+  const mergeBlockedReason =
+    rowAction === "merge" && detail?.unresolvedThreadsBlockMerge
+      ? gt`Resolve all threads before merging`
+      : null;
+  if (mergeChoice !== null && (rowAction !== "merge" || mergeBlockedReason !== null)) {
     setMergeChoice(null);
   }
   const queueRequired = detail?.mergeQueueEnabled === true;
@@ -616,10 +620,12 @@ export function ThreadDetailsPrRow({
           data-slot="button"
           tone={trailingAction.destructive ? "destructive" : "primary"}
           disabled={trailingDisabled}
-          onClick={trailingAction.onClick}
+          aria-disabled={mergeBlockedReason !== null || undefined}
+          aria-description={mergeBlockedReason ?? undefined}
+          onClick={mergeBlockedReason === null ? trailingAction.onClick : undefined}
         />
       }
-      label={trailingAction.tooltip}
+      label={mergeBlockedReason ?? trailingAction.tooltip}
     >
       {trailingAction.pending ? trailingAction.pendingLabel : trailingAction.label}
       {trailingAction.suffix}
@@ -657,7 +663,7 @@ export function ThreadDetailsPrRow({
                 <Menu>
                   <MenuTrigger
                     aria-label={gt`Merge options`}
-                    disabled={trailingDisabled}
+                    disabled={trailingDisabled || mergeBlockedReason !== null}
                     render={<ThreadDetailsControl part="meta" tone="primary" />}
                   >
                     <ChevronDownIcon aria-hidden className="size-3" />

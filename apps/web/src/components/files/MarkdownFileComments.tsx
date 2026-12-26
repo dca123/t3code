@@ -6,8 +6,8 @@ import {
   restoreMarkdownFileComment,
   writeMarkdownFileComment,
   type MarkdownFileComment,
-  type MarkdownFileCommentSource,
 } from "@t3tools/shared/markdownFileComments";
+import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 
 import { useComposerDraftStore, type ComposerThreadTarget } from "~/composerDraftStore";
 import {
@@ -40,13 +40,51 @@ function chunksIn(viewport: HTMLElement) {
   return viewport.querySelectorAll<HTMLElement>(CHUNK);
 }
 
+interface RenderedFile {
+  readonly text: string;
+  /** Where each piece starts in `text`. */
+  readonly starts: readonly number[];
+}
+
+/**
+ * The whole file as shown. Words gives most blocks no source position, so a passage is placed by
+ * counting its matches from the top of the file, which takes the text of unmounted pieces too.
+ */
+function readRenderedFile(
+  viewport: HTMLElement,
+  pieceCount: number,
+  pieceText: (index: number) => string,
+): RenderedFile {
+  const mounted = new Map<number, string>();
+  for (const chunk of chunksIn(viewport)) {
+    mounted.set(Number(chunk.dataset.markdownCommentChunk), renderedSelectionText(chunk));
+  }
+  const starts: number[] = [];
+  let text = "";
+  for (let index = 0; index < pieceCount; index++) {
+    if (index > 0) text += "\n";
+    starts.push(text.length);
+    text += mounted.get(index) ?? pieceText(index).replaceAll("\0", "\n");
+  }
+  return { text, starts };
+}
+
 export function MarkdownFileComments({
   viewport,
-  chunks,
+  text,
+  pieceCount,
+  pieceText,
+  cwd,
+  path,
   draftTarget,
 }: {
   viewport: HTMLElement | null;
-  chunks: readonly MarkdownFileCommentSource[];
+  text: string;
+  pieceCount: number;
+  /** A piece's shown text, with "\0" between blocks. */
+  pieceText: (index: number) => string;
+  cwd: string;
+  path: string;
   draftTarget: ComposerThreadTarget;
 }) {
   const gt = useGT();
@@ -116,8 +154,23 @@ export function MarkdownFileComments({
       event.stopPropagation();
     }
   });
-  const getSource = useEffectEvent(
-    (node: HTMLElement) => chunks[Number(node.dataset.markdownCommentChunk)],
+  const source = { cwd, path, markdown: maskMarkdownFrontmatter(text), firstLine: 1 };
+  const readRendered = useEffectEvent((element: HTMLElement) =>
+    readRenderedFile(element, pieceCount, pieceText),
+  );
+  const capture = useEffectEvent(
+    (element: HTMLElement, chunk: HTMLElement, native: Selection | null) => {
+      const captured = captureRenderedSelection(chunk, native);
+      if (!captured) return null;
+      const rendered = readRendered(element);
+      const offset = rendered.starts[Number(chunk.dataset.markdownCommentChunk)];
+      if (offset === undefined) return null;
+      const anchor = captureMarkdownFileComment(source, rendered.text, {
+        start: offset + captured.start,
+        end: offset + captured.end,
+      });
+      return anchor && { anchor, range: captured.range };
+    },
   );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes native selections and input in the Markdown preview
@@ -134,11 +187,9 @@ export function MarkdownFileComments({
         const chunk = (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>(
           CHUNK,
         );
-        const source = chunk && viewport.contains(chunk) ? getSource(chunk) : undefined;
-        const captured = source && chunk ? captureRenderedSelection(chunk, native) : null;
-        const anchor =
-          source && captured ? captureMarkdownFileComment(source, captured.text, captured) : null;
-        if (!captured || !anchor) {
+        const captured =
+          chunk && viewport.contains(chunk) ? capture(viewport, chunk, native) : null;
+        if (!captured) {
           setSelection(null);
           return;
         }
@@ -160,8 +211,7 @@ export function MarkdownFileComments({
           viewport: { width: window.innerWidth, height: window.innerHeight },
         });
         setSelection((current) => ({
-          anchor,
-          range: captured.range,
+          ...captured,
           position: extending && current ? current.position : position,
         }));
       },
@@ -197,18 +247,19 @@ export function MarkdownFileComments({
     };
     const redraw = () => {
       clear();
-      for (const chunk of chunksIn(viewport)) {
-        const source = chunks[Number(chunk.dataset.markdownCommentChunk)];
-        if (!source) continue;
-        const rendered = renderedSelectionText(chunk);
-        for (const record of records) {
-          const offsets = restoreMarkdownFileComment(source, rendered, record);
-          if (!offsets) continue;
-          const range = resolveRenderedSelection(chunk, offsets.start, offsets.end);
-          if (!range) continue;
-          highlight.add(range);
-          entries.push({ range, anchor: record, text: record.text });
-        }
+      const rendered = readRendered(viewport);
+      const chunks = [...chunksIn(viewport)];
+      for (const record of records) {
+        const offsets = restoreMarkdownFileComment(source, rendered.text, record);
+        if (!offsets) continue;
+        const index = rendered.starts.findLastIndex((start) => start <= offsets.start);
+        const chunk = chunks.find((node) => Number(node.dataset.markdownCommentChunk) === index);
+        if (!chunk) continue;
+        const start = rendered.starts[index]!;
+        const range = resolveRenderedSelection(chunk, offsets.start - start, offsets.end - start);
+        if (!range) continue;
+        highlight.add(range);
+        entries.push({ range, anchor: record, text: record.text });
       }
     };
     const observer = new MutationObserver(redraw);
@@ -244,7 +295,7 @@ export function MarkdownFileComments({
       clear();
       if (highlight.size === 0) CSS.highlights.delete(HIGHLIGHT);
     };
-  }, [chunks, comments, viewport]);
+  }, [source, comments, viewport]);
 
   if (editor && viewport) {
     const existing = comments.some((comment) => comment.id === producerId(editor.anchor));

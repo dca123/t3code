@@ -1,4 +1,5 @@
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
+import { userTextOfExpandedCitations } from "@t3tools/shared/assistantCitations";
 import { citationCommentSkillNames } from "@t3tools/shared/citationSkillMentions";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 
@@ -19,6 +20,17 @@ export interface ClaudeSkillDispatch {
   readonly leadingText: string | undefined;
   /** `/name` plus the trailing text, ready to be the message's last text block. */
   readonly commandText: string;
+}
+
+/** A skill named only in a quoted reply is not invoked. Quotes are removed only after a match. */
+export function steerInvokesClaudeSkill(
+  text: string,
+  skills: ReadonlyMap<string, ClaudeSkillTarget>,
+): boolean {
+  return (
+    planClaudeSkillDispatch(text, skills) !== undefined &&
+    planClaudeSkillDispatch(userTextOfExpandedCitations(text), skills) !== undefined
+  );
 }
 
 export function planClaudeSkillDispatch(
