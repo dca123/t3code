@@ -1952,6 +1952,7 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
 });
 
 it("the context meter drops Claude's limit when Codex is picked, before any message is sent", async () => {
+  using _style = loadAppStyles();
   const thread = coldClaudeThread("thread-context-meter");
   using _environment = installFakeEnvironment([thread], {
     acceptCommands: true,
@@ -1965,8 +1966,7 @@ it("the context meter drops Claude's limit when Codex is picked, before any mess
       threadDetailsItems: { context: true },
     }),
   );
-  const toggleDetails = page.getByRole("button", { name: "Toggle thread details panel" });
-  await toggleDetails.click();
+  await page.getByRole("button", { name: "Toggle thread details panel" }).click();
   const claudeContext = page.getByText("250k / 1m", { exact: true });
   await expect.element(claudeContext).toBeVisible();
 
@@ -1974,10 +1974,6 @@ it("the context meter drops Claude's limit when Codex is picked, before any mess
   await userEvent.type(page.getByPlaceholder("Search models..."), "GPT-5.4");
   await page.getByRole("option", { name: "GPT-5.4", exact: false }).click();
   await expect.element(page.getByText("Context handoff pending")).toBeVisible();
-  // Using the picker dismissed the details popover.
-  await userEvent.keyboard("{Escape}");
-  await expect.element(toggleDetails).toHaveAttribute("aria-pressed", "false");
-  await toggleDetails.click();
   await expect.element(page.getByText("Local checkout", { exact: true })).toBeVisible();
   await expect.element(claudeContext).not.toBeInTheDocument();
 });
