@@ -338,6 +338,7 @@ export function AssistantSelectionActions({
       role="toolbar"
       aria-label={gt`Annotate selection`}
       data-assistant-selection-toolbar="true"
+      data-assistant-selection-menu=""
       className="fixed z-50 flex flex-wrap gap-0.5 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
       onPointerDown={(event) => event.preventDefault()}
       onKeyDown={(event) => {
