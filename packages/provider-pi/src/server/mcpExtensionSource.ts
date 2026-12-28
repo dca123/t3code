@@ -22,6 +22,8 @@ export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
 export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
 export const PI_T3_COMMAND_WAIT_WIDGET = "t3-command-wait";
 export const PI_T3_PROVIDER_RETRY_AFTER_WIDGET = "t3-provider-retry-after";
+// Tells the extension how much of the next prompt is handed-off history: "<history length> <prompt length>".
+export const PI_T3_INLINE_CONTEXT_COMMAND = "t3-inline-context";
 export const PI_T3_PREPARED_COMPACTION_COMMAND = "t3-prepared-compaction";
 // Pi reports no compaction settings over RPC, so the extension reports its model's compaction
 // point as this status whenever a turn starts or the model changes.
@@ -116,6 +118,7 @@ export const piMcpConfig = {
   SERVICE_TIER_COMMAND: PI_T3_SERVICE_TIER_COMMAND,
   COMMAND_WAIT_WIDGET: PI_T3_COMMAND_WAIT_WIDGET,
   PROVIDER_RETRY_AFTER_WIDGET: PI_T3_PROVIDER_RETRY_AFTER_WIDGET,
+  INLINE_CONTEXT_COMMAND: PI_T3_INLINE_CONTEXT_COMMAND,
   PREPARED_COMPACTION_COMMAND: PI_T3_PREPARED_COMPACTION_COMMAND,
   COMPACTION_POINT_STATUS: PI_T3_COMPACTION_POINT_STATUS,
   COMPACTION_POINT_COMMAND: PI_T3_COMPACTION_POINT_COMMAND,

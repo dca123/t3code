@@ -354,16 +354,31 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     );
   });
 
+  // Mentions in inline handoff history are history, not this turn's skill. The boundary is for the
+  // next input only, and only if no other extension changed its length, or it could hide a skill.
+  let inlineContext: { length: number; promptLength: number } | undefined;
+  pi.registerCommand(piMcpConfig.INLINE_CONTEXT_COMMAND, {
+    description: "Tell T3 Code's skill loader how much of the next prompt is earlier conversation",
+    handler: async (args) => {
+      const [length = 0, promptLength = 0] = args.trim().split(" ").map(Number);
+      inlineContext = { length, promptLength };
+    },
+  });
+
   // Keep skill chips in the request. Pi expands only one leading /skill:
   // command, so use its own frontmatter loader for every selected chip here.
   pi.on("input", async (event, ctx) => {
-    if (!/\p{Sc}/u.test(event.text)) return;
+    const context = inlineContext;
+    inlineContext = undefined;
+    const ownText =
+      context?.promptLength === event.text.length ? event.text.slice(context.length) : event.text;
+    if (!/\p{Sc}/u.test(ownText)) return;
     const commands = pi.getCommands().filter((command) => command.source === "skill");
     const nativeSkill = /^\/skill:([^ ]+)(?: |$)/.exec(event.text)?.[1];
     const seen = new Set<string>(nativeSkill === undefined ? [] : [nativeSkill]);
     const blocks: string[] = [];
     // A comment on a cited passage can name skills too.
-    const invocationText = [event.text, ...projectedCitationComments(event.text)].join("\n");
+    const invocationText = [ownText, ...projectedCitationComments(ownText)].join("\n");
     for (const match of invocationText.matchAll(PI_SKILL_MENTION_PATTERN)) {
       // Trim prose punctuation in one pass; a regex boundary here rescans long punctuation runs.
       const token = match[1] ?? "";

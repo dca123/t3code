@@ -32,9 +32,7 @@ import {
   normalizeEventKey,
 } from "@t3tools/shared/keybindings";
 import {
-  lazy,
   type ReactNode,
-  Suspense,
   useContext,
   useEffect,
   useEffectEvent,
@@ -43,6 +41,7 @@ import {
   useState,
 } from "react";
 import { isElectron } from "~/env";
+import { lazyPanel } from "~/lib/lazyPanel";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import { createPositionMemory, PreviewPositionKey } from "./previewPosition";
 import type { PdfViewState } from "./PdfViewer";
@@ -87,7 +86,7 @@ const HTML_RENDER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
 
 export const isPdfPreviewFile = (path: string): boolean => /\.pdf$/i.test(path);
 
-const PdfViewer = lazy(() => import("./PdfViewer"));
+const PdfViewer = lazyPanel(() => import("./PdfViewer"), <FileSurfaceLoading />);
 
 // The document stays mounted while each revision gets a fresh PDF.js document.
 function PdfDocument(props: {
@@ -146,21 +145,19 @@ function PdfDocumentRevision(props: {
       className="block h-full min-h-0 w-full flex-1 border-0 bg-white"
     />
   ) : (
-    <Suspense fallback={<FileSurfaceLoading />}>
-      <PdfViewer
-        src={props.src}
-        title={props.title}
-        isLocalFile={props.isLocalFile}
-        positionKey={props.positionKey}
-        reconnects={props.reconnects}
-        initialView={props.initialView}
-        onViewChange={props.onViewChange}
-        onOpenLink={(url, event) => {
-          void openLink(url, { event }).catch((cause: unknown) => console.error(cause));
-        }}
-        actions={props.actions}
-      />
-    </Suspense>
+    <PdfViewer
+      src={props.src}
+      title={props.title}
+      isLocalFile={props.isLocalFile}
+      positionKey={props.positionKey}
+      reconnects={props.reconnects}
+      initialView={props.initialView}
+      onViewChange={props.onViewChange}
+      onOpenLink={(url, event) => {
+        void openLink(url, { event }).catch((cause: unknown) => console.error(cause));
+      }}
+      actions={props.actions}
+    />
   );
 }
 
@@ -502,7 +499,10 @@ export function HtmlRenderDocument(props: {
     const size = readHtmlRenderContentSize(event.data);
     if (size !== undefined) {
       report("hasHeight");
-      props.onContentHeight?.(followHeight(size.height, event.timeStamp), size);
+      followHeight(size.height, frame.clientWidth, (height) => {
+        // A paused height can land after the frame is gone, and must not be saved for its next mount.
+        if (frame.isConnected) props.onContentHeight?.(height, size);
+      });
       return;
     }
     if (props.annotations) {
