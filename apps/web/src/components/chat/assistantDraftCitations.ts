@@ -20,6 +20,16 @@ export function mergeDraftCitation(prompt: string, citation: AssistantCitation) 
   return { start: existing.start, end: existing.end, text: serializeAssistantCitation(next) };
 }
 
+export function removeDraftCitation(prompt: string, citation: AssistantCitation) {
+  const source = serializeAssistantCitation(citation);
+  const saved = collectAssistantCitations(prompt).find((item) => item.source === source);
+  if (!saved) return prompt;
+  const before = prompt.slice(0, saved.start);
+  const after = prompt.slice(saved.end);
+  // Citing adds a space after the chip; keep it only when it still separates two words.
+  return before + (/(^|\s)$/.test(before) ? after.replace(/^ /, "") : after);
+}
+
 export function draftCitationsForThread(prompt: string, thread: ScopedThreadRef) {
   return collectAssistantCitations(prompt)
     .map(({ citation }) => citation)

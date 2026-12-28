@@ -819,6 +819,16 @@ it("keeps the draft across threads and aligns a comment with the latest answer",
   await vi.waitFor(() =>
     expect(preview.element().getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth),
   );
+  const remove = page.getByRole("button", { name: "Delete comment" });
+  const opacity = () => getComputedStyle(remove.element().parentElement!).opacity;
+  await editor.hover();
+  await vi.waitFor(() => expect(opacity()).toBe("0"));
+  await preview.hover();
+  await vi.waitFor(() => expect(opacity()).toBe("1"));
+  await remove.click();
+  await expect.element(preview).not.toBeInTheDocument();
+  await expect.element(comment).not.toBeInTheDocument();
+  await expect.element(editor).toHaveTextContent("Compare the two approaches");
 });
 
 // regression: #52584 "Ask a question" left the caret before the pull request chip, so `/` opened no menu

@@ -3,6 +3,7 @@ import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { useGT } from "gt-react";
+import { XIcon } from "lucide-react";
 import { createContext, use, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useComposerDraftStore, type ComposerThreadTarget } from "~/composerDraftStore";
 import {
@@ -10,6 +11,8 @@ import {
   type AssistantMessageSourceAnchor,
 } from "~/lib/assistantTextSelection";
 import { observeResize } from "~/lib/observeResize";
+import { Button } from "../ui/button";
+import { removeDraftCitation } from "./assistantDraftCitations";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 type Note = { citation: AssistantCitation; number: number; replyId: MessageId | null };
@@ -17,7 +20,10 @@ type Actions = {
   edit: (citation: AssistantCitation, anchor: AssistantMessageSourceAnchor) => void;
   reveal: (messageId: MessageId) => void;
 };
-const Notes = createContext<(Actions & { bySource: Map<MessageId, Note[]> }) | null>(null);
+const Notes = createContext<
+  | (Actions & { remove: (citation: AssistantCitation) => void; bySource: Map<MessageId, Note[]> })
+  | null
+>(null);
 
 function indexNotes(rows: readonly MessagesTimelineRow[], draft: string, thread: ScopedThreadRef) {
   const bySource = new Map<MessageId, Note[]>();
@@ -66,7 +72,13 @@ export function AirmailMargins({
           .join(" ")
       : "";
   });
-  const value = thread ? { bySource: indexNotes(rows, draft, thread), edit, reveal } : null;
+  const remove = (citation: AssistantCitation) => {
+    if (!thread) return;
+    const store = useComposerDraftStore.getState();
+    const prompt = store.getComposerDraft(target ?? thread)?.prompt;
+    if (prompt) store.setPrompt(target ?? thread, removeDraftCitation(prompt, citation));
+  };
+  const value = thread ? { bySource: indexNotes(rows, draft, thread), edit, reveal, remove } : null;
   return <Notes value={value}>{children}</Notes>;
 }
 
@@ -97,7 +109,7 @@ export function MarginNotes({
     const align = () => {
       clear();
       const top = source.getBoundingClientRect().top;
-      const buttons = Array.from(rail.querySelectorAll("button"));
+      const items = Array.from(rail.querySelectorAll<HTMLElement>("[data-airmail-note]"));
       const offsets = notes.map(({ citation, replyId }) => {
         const range = resolveAssistantCitationRange(source, citation);
         if (range && replyId !== null && sent) {
@@ -107,15 +119,15 @@ export function MarginNotes({
         }
         return range ? range.getBoundingClientRect().top - top : 0;
       });
-      const heights = buttons.map((button) => button.offsetHeight);
+      const heights = items.map((item) => item.offsetHeight);
       let bottom = 0;
-      for (const [i, button] of buttons.entries()) {
+      for (const [i, item] of items.entries()) {
         const y = Math.max(bottom, offsets[i] ?? 0);
-        button.style.setProperty("--note-gap", `${y - bottom}px`);
+        item.style.setProperty("--note-gap", `${y - bottom}px`);
         bottom = y + (heights[i] ?? 0) + 8;
       }
     };
-    const stop = observeResize([source, ...rail.querySelectorAll("button")], align);
+    const stop = observeResize([source, ...rail.querySelectorAll("[data-airmail-note]")], align);
     align();
     return () => {
       stop();
@@ -132,25 +144,42 @@ export function MarginNotes({
       data-scroll-anchor-ignore=""
     >
       {notes.map(({ citation, number, replyId }) => (
-        <button
-          type="button"
+        <div
           key={`${replyId ?? "draft"}:${number}`}
-          aria-description={citation.text}
+          data-airmail-note=""
           data-unsent-comment={replyId === null || undefined}
-          onClick={() => {
-            if (replyId !== null) {
-              context.reveal(replyId);
-              return;
-            }
-            const source = sourceRef.current;
-            const viewport = source?.closest<HTMLElement>("[data-assistant-citation-viewport]");
-            const range = source && resolveAssistantCitationRange(source, citation);
-            if (source && range && viewport) context.edit(citation, { source, viewport, range });
-          }}
+          className="group/note relative"
         >
-          <span>{replyId === null ? gt`Comment ${{ number }}` : gt`Reply ${{ number }}`}</span>
-          <span dir="auto">{citation.comment || citation.text}</span>
-        </button>
+          <button
+            type="button"
+            aria-description={citation.text}
+            onClick={() => {
+              if (replyId !== null) {
+                context.reveal(replyId);
+                return;
+              }
+              const source = sourceRef.current;
+              const viewport = source?.closest<HTMLElement>("[data-assistant-citation-viewport]");
+              const range = source && resolveAssistantCitationRange(source, citation);
+              if (source && range && viewport) context.edit(citation, { source, viewport, range });
+            }}
+          >
+            <span>{replyId === null ? gt`Comment ${{ number }}` : gt`Reply ${{ number }}`}</span>
+            <span dir="auto">{citation.comment || citation.text}</span>
+          </button>
+          {replyId === null ? (
+            <span className="absolute end-0 top-0 opacity-0 transition-opacity group-hover/note:opacity-100 has-focus-visible:opacity-100 pointer-coarse:opacity-100">
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                aria-label={gt`Delete comment`}
+                onClick={() => context.remove(citation)}
+              >
+                <XIcon className="size-3" />
+              </Button>
+            </span>
+          ) : null}
+        </div>
       ))}
     </div>
   );

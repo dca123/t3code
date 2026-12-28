@@ -370,7 +370,8 @@ html:root {
     min-width: 0;
     padding-block: 0.4rem;
   }
-  [data-airmail-notes] button {
+  [data-airmail-note] > button {
+    width: 100%;
     text-align: start;
     padding: 0.3rem 0.65rem;
     cursor: pointer;
@@ -379,17 +380,17 @@ html:root {
     border-inline-start: 2px solid var(--primary);
     overflow-wrap: anywhere;
   }
-  [data-airmail-notes] button:hover {
+  [data-airmail-note] > button:hover {
     background: var(--muted);
   }
-  [data-airmail-notes] span:first-child {
+  [data-airmail-note] > button > span:first-child {
     display: block;
     font:
       600 0.72rem/1.6 ui-monospace,
       monospace;
     color: var(--primary);
   }
-  [data-airmail-notes] span:last-child {
+  [data-airmail-note] > button > span:last-child {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 5;
@@ -419,7 +420,7 @@ html:root {
     [data-airmail-notes] {
       padding: 0;
     }
-    [data-airmail-notes] button {
+    [data-airmail-note] {
       margin-block-start: var(--note-gap, 0);
     }
   }
