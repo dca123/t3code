@@ -16,6 +16,7 @@ import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope"
 import {
   changeDraftProject,
   matchesScheduledTaskScope,
+  rebaseTaskDraft,
   scheduleFromDraft,
   taskToDraft,
   unbindDraftFromThread,
@@ -213,6 +214,18 @@ describe("scheduled task destination", () => {
       startFromOrigin: true,
     });
   });
+});
+
+it("merges days changed elsewhere into an open form unless its days were edited", () => {
+  const at = (weekdays: number[]): ScheduledTask => ({
+    ...legacyTask,
+    schedule: { type: "fixed_time", timeOfDay: "09:00", weekdays },
+  });
+  const opened = taskToDraft(at([1, 2]));
+  const days = (draft: typeof opened) =>
+    rebaseTaskDraft({ base: opened, draft }, at([5])).draft.weekdays;
+  expect(days({ ...opened, title: "Renamed" })).toEqual(new Set([5]));
+  expect(days({ ...opened, weekdays: new Set([1, 3]) })).toEqual(new Set([1, 3]));
 });
 
 describe("one-time scheduled tasks", () => {

@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import { subagentCardDetail } from "@t3tools/client-runtime/state/subagent-display";
 import {
   formatBackgroundSubagentModel,
+  makeBackgroundWorkTurnItemsSelector,
   presentPendingBackgroundWork,
 } from "@t3tools/client-runtime/state/thread-execution";
 import {
@@ -35,7 +37,8 @@ import { useChildThreadInputs, useThreadShell } from "../../state/entities";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 import { serverEnvironment } from "../../state/server";
 import { useReconciledThreadPullRequests } from "../../state/pull-request-observations";
-import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
+import { environmentThreadShells } from "../../state/threads";
+import { useThreadStructureValue } from "../../state/use-thread-detail";
 import { PullRequestDiffStats } from "../pull-requests/PullRequestPresentation";
 import { pullRequestListReviewStatus } from "../pull-requests/pullRequestList";
 import {
@@ -63,6 +66,9 @@ function AgentElapsed({
   ) : null;
 }
 
+const NO_SUBAGENTS: ThreadStructure["subagents"] = [];
+const selectSubagents = (structure: ThreadStructure | null) => structure?.subagents ?? NO_SUBAGENTS;
+
 type BackgroundWorkTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 
 export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<BackgroundWorkTarget>) {
@@ -74,9 +80,12 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
   const target = route.params;
   const threadRef = scopeThreadRef(target.environmentId, target.threadId);
   const thread = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
-  const detail = useAtomValue(environmentThreadDetails.quietThreadAtom(threadRef));
   const pendingTasks = thread?.pendingBackgroundTasks ?? [];
-  const turnItems = detail?.projection.turnItems ?? [];
+  const turnItems = useThreadStructureValue(
+    threadRef,
+    makeBackgroundWorkTurnItemsSelector(pendingTasks),
+  );
+  const subagents = useThreadStructureValue(threadRef, selectSubagents);
   const presentation = presentPendingBackgroundWork(pendingTasks, m);
   const requests = useChildThreadInputs(threadRef);
   const streams = useCommandOutputStreaming(target.environmentId);
@@ -115,9 +124,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
       const agent = turnItem?.type === "subagent" ? turnItem : undefined;
       const subagent =
         item.kind === "subagent"
-          ? detail?.projection.subagents.find(
-              (candidate) => candidate.id === (agent?.subagentId ?? item.taskId),
-            )
+          ? subagents.find((candidate) => candidate.id === (agent?.subagentId ?? item.taskId))
           : undefined;
       const childThreadId = item.childThreadId ?? agent?.childThreadId ?? null;
       const remoteChild = agent?.remoteChild ?? subagent?.remoteChild;
