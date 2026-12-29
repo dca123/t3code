@@ -1867,19 +1867,31 @@ describe("MessagesTimeline citations", () => {
     const jump = screen.getByRole("button", { name: "Start of message", exact: true });
     await vi.waitFor(() => expect(distance()).toBeGreaterThan(viewport.clientHeight * 2));
     await expect.element(jump).not.toBeInTheDocument();
-    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
-    viewport.scrollTop -= viewport.clientHeight;
+    // Browsers move scrollTop before they deliver the wheel event that caused it.
+    const wheel = (deltaY: number) => {
+      viewport.scrollTop += deltaY;
+      viewport.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+    };
+    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
+    wheel(-20);
+    await expect.element(jump).toBeVisible();
+    wheel(20);
+    await expect.element(jump).not.toBeInTheDocument();
+    wheel(-viewport.clientHeight);
     await expect.element(jump).toBeVisible();
     onIsAtEndChange.mockClear();
     viewport.scrollTop += 2;
     await vi.waitFor(() => expect(onIsAtEndChange).toHaveBeenCalledWith(false));
     await expect.element(jump).toBeVisible();
-    viewport.scrollTop -= distance() - viewport.clientHeight / 4;
+    wheel(20 - distance());
+    await vi.waitFor(() => expect(Math.abs(distance() - 20)).toBeLessThan(2));
+    await expect.element(jump).toBeVisible();
+    wheel(-40);
     await expect.element(jump).not.toBeInTheDocument();
-    viewport.scrollTop += viewport.clientHeight;
-    await vi.waitFor(() => expect(distance()).toBeGreaterThan(viewport.clientHeight));
-    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
-    viewport.scrollTop -= 40;
+    onIsAtEndChange.mockClear();
+    wheel(viewport.clientHeight);
+    await vi.waitFor(() => expect(onIsAtEndChange).toHaveBeenCalled());
+    wheel(-40);
     await jump.click();
     await vi.waitFor(() => expect(Math.abs(distance())).toBeLessThan(48));
     await expect.element(jump).not.toBeInTheDocument();
