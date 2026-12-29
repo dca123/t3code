@@ -273,6 +273,14 @@ const TIMELINE_MAINTAIN_SCROLL_AT_END_SMOOTH = {
   animated: true,
 } as const satisfies MaintainScrollAtEndOptions;
 
+// Trackpads drift a few pixels the other way mid-gesture.
+const MESSAGE_JUMP_HIDE_DISTANCE_PX = 16;
+
+interface ReadingPoint {
+  readonly rowId: string;
+  readonly offsetWithinRow: number;
+}
+
 const CITED_HISTORY_LOADING: CitedHistory = { _tag: "loading" };
 
 export interface MessagesTimelineHistoryControls {
@@ -577,7 +585,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
   let paintedExpandedWorkGroupIds = expandedWorkGroupIds;
   let paintedExpandedAttemptIds = expandedAttemptIds;
   const [jumpTarget, setJumpTarget] = useState<MessageId | null>(null);
-  const readerScroll = useRef<number | null>(null);
+  // Where the reader last turned around, as a row and an offset into it: loading or measuring
+  // rows above shifts scrollTop without the reader moving. Null while a command scrolls.
+  const readerTurn = useRef<ReadingPoint | null>(null);
   const identityChanged = listState.identity !== listIdentityKey;
   const { rememberedPosition, workGroupViewState } = identityChanged
     ? timelineListStateFor(listIdentityKey)
@@ -953,7 +963,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const list = listRef.current;
     const viewport = attachedViewport;
     if (!restoreReady || !list || !viewport) return;
-    readerScroll.current = null;
+    readerTurn.current = null;
     return startTimelinePositionRestore({
       list,
       viewport,
@@ -1178,45 +1188,68 @@ const ConversationTimeline = memo(function ConversationTimeline({
     readonly threadKey: string;
     readonly position: Parameters<typeof rememberTimelinePosition>[1];
   } | null>(null);
+  const measurePosition = useStableCallback(() => {
+    const state = listRef.current?.getState?.();
+    const viewport = listRef.current?.getScrollableNode();
+    if (restoringThreadPosition || !state || !viewport || state.data !== rows) return;
+    const position = rows.length ? resolveWorkGroupScrollAnchor(state) : undefined;
+    const index = position && state.indexByKey(position.rowId);
+    const row = index === undefined ? undefined : state.elementAtIndex(index);
+    if (!position || index === undefined || !row) return;
+    return {
+      ...position,
+      index,
+      offsetWithinRow: viewport.getBoundingClientRect().top - row.getBoundingClientRect().top,
+      scrollOffset: viewport.scrollTop,
+    };
+  });
+  const updateJumpTarget = (position: ReadingPoint & { readonly index: number }) => {
+    const turn = readerTurn.current;
+    if (!turn) return;
+    const turnIndex = listRef.current?.getState().indexByKey(turn.rowId) ?? position.index;
+    const moved =
+      turn.rowId === position.rowId
+        ? position.offsetWithinRow - turn.offsetWithinRow
+        : position.index - turnIndex;
+    const up = moved < 0;
+    const drifting =
+      jumpTarget !== null &&
+      turn.rowId === position.rowId &&
+      moved <= MESSAGE_JUMP_HIDE_DISTANCE_PX;
+    if (up || !drifting) {
+      readerTurn.current = { rowId: position.rowId, offsetWithinRow: position.offsetWithinRow };
+    }
+    const row = rows[position.index];
+    const target =
+      (up || drifting) &&
+      !liveFollowEnabled &&
+      position.offsetWithinRow > 0 &&
+      row?.kind === "message" &&
+      row.message.role === "assistant"
+        ? row.message.id
+        : null;
+    if (target !== jumpTarget) setJumpTarget(target);
+  };
   const rememberPosition = (followingEnd: boolean) => {
     const state = listRef.current?.getState?.();
     if (restoringThreadPosition || state?.data !== rows) return;
     const isAtEnd = resolveTimelineIsAtEnd(state);
-    const position = state.data.length ? resolveWorkGroupScrollAnchor(state) : undefined;
-    if (position && isAtEnd !== undefined) {
-      const index = state.indexByKey(position.rowId);
-      const row = index === undefined ? undefined : state.elementAtIndex(index);
-      const element = listRef.current?.getScrollableNode();
-      if (row && element) {
-        const measured = {
-          ...position,
-          offsetWithinRow: element.getBoundingClientRect().top - row.getBoundingClientRect().top,
-          scrollOffset: element.scrollTop,
-          atEnd: isAtEnd,
-          disclosures: {
-            runs: paintedRunFolds,
-            workGroups: paintedExpandedWorkGroupIds,
-            attempts: paintedExpandedAttemptIds,
-            workGroupState: workGroupViewState,
-          },
-        };
-        const previous = readerScroll.current;
-        if (previous !== null && previous !== measured.scrollOffset) {
-          readerScroll.current = measured.scrollOffset;
-          const entry = index === undefined ? undefined : rows[index];
-          const target =
-            !isAtEnd &&
-            measured.offsetWithinRow >= state.scrollLength / 2 &&
-            entry?.kind === "message" &&
-            entry.message.role === "assistant" &&
-            (measured.scrollOffset < previous || jumpTarget === entry.message.id)
-              ? entry.message.id
-              : null;
-          if (target !== jumpTarget) setJumpTarget(target);
-        }
-        lastRememberedRef.current = { data: rows, threadKey: listIdentityKey, position: measured };
-        rememberTimelinePosition(listIdentityKey, measured, followingEnd);
-      }
+    const measured = measurePosition();
+    if (measured && isAtEnd !== undefined) {
+      updateJumpTarget(measured);
+      const { index: _index, ...position } = measured;
+      const remembered = {
+        ...position,
+        atEnd: isAtEnd,
+        disclosures: {
+          runs: paintedRunFolds,
+          workGroups: paintedExpandedWorkGroupIds,
+          attempts: paintedExpandedAttemptIds,
+          workGroupState: workGroupViewState,
+        },
+      };
+      lastRememberedRef.current = { data: rows, threadKey: listIdentityKey, position: remembered };
+      rememberTimelinePosition(listIdentityKey, remembered, followingEnd);
     }
     return isAtEnd;
   };
@@ -1730,10 +1763,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const stopListeningToViewportNavigation = viewport?.subscribe((navigation) => {
       if (showMargins && scrollNode) {
         if (navigation.source === "command") {
-          readerScroll.current = null;
+          readerTurn.current = null;
           setJumpTarget(null);
         } else if (navigation.source !== "pointer" || navigation.onScrollbar) {
-          readerScroll.current = scrollNode.scrollTop;
+          // The browser can move scrollTop before it delivers the wheel event, so only a missing
+          // point is set here. Replacing it would hide that movement from the scroll event.
+          readerTurn.current ??= measurePosition() ?? null;
         }
       }
       if (
@@ -1777,7 +1812,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       stopPreservingReadingPosition?.();
       stopRememberingRelease?.();
       cancelAutoLoadSettleFrame();
-      readerScroll.current = null;
+      readerTurn.current = null;
       headerSizeRef.current = 0;
       if (contentSizeFrame !== null) cancelAnimationFrame(contentSizeFrame);
       detachViewport?.();
@@ -2010,11 +2045,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
                 {...(getShortcutContext ? { getShortcutContext } : {})}
               />
             ) : null}
-            {jumpTarget && !findActive && !citationPositioning && !restoringThreadPosition && (
-              <ScrollToMessageStartButton
-                onScrollToStart={() => scrollToMessageStart(jumpTarget)}
-              />
-            )}
+            <ScrollToMessageStartButton
+              visible={
+                jumpTarget !== null &&
+                !findActive &&
+                !citationPositioning &&
+                !restoringThreadPosition
+              }
+              onScrollToStart={() => {
+                if (jumpTarget) scrollToMessageStart(jumpTarget);
+              }}
+            />
             <AirmailMargins
               rows={rows}
               thread={showMargins && onCiteAssistantText ? citationThreadRef : null}
