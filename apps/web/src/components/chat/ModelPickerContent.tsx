@@ -349,6 +349,7 @@ function WindowKeyDownListener({ onKeyDown }: { onKeyDown: (event: KeyboardEvent
 const FavoritesOnlyChoice = Schema.NullOr(Schema.Boolean);
 
 export const ModelPickerContent = memo(function ModelPickerContent(props: {
+  preparing?: boolean;
   environmentId: EnvironmentId | null;
   composerOnly: boolean;
   workspaceCwd?: string | null;
@@ -393,7 +394,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const modelListRef = useRef<LegendListRef | null>(null);
   const view = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this picker's mount to global keydown handlers
-  useLayoutEffect(() => registerModelPickerContent(view.document), [view]);
+  useLayoutEffect(
+    () => (props.preparing ? undefined : registerModelPickerContent(view.document)),
+    [view, props.preparing],
+  );
   const highlightedModelKeyRef = useRef<string | null>(null);
   const { favorites, composerProviderInstances, providerModelPreferences } =
     useEnvironmentModelPreferences(props.environmentId);
@@ -568,10 +572,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       : [];
   });
 
-  const modelJumpModelKeys = visibleModels
-    .filter((model) => !getModelDisabledReason?.(model.instanceId, model.slug))
-    .slice(0, MODEL_PICKER_JUMP_KEYBINDING_COMMANDS.length)
-    .map((model) => modelPickerModelKey(model.instanceId, model.slug));
+  const modelJumpModelKeys: string[] = [];
+  for (const model of visibleModels) {
+    if (getModelDisabledReason?.(model.instanceId, model.slug)) continue;
+    modelJumpModelKeys.push(modelPickerModelKey(model.instanceId, model.slug));
+    if (modelJumpModelKeys.length === MODEL_PICKER_JUMP_KEYBINDING_COMMANDS.length) break;
+  }
   const keyOf = (model: ModelPickerItem) => modelPickerModelKey(model.instanceId, model.slug);
   const allItemKeys = flatModels.map(keyOf);
   const filteredItemKeys = visibleModels.map(keyOf);
@@ -654,7 +660,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   return (
     <TooltipProvider>
-      <WindowKeyDownListener onKeyDown={onWindowKeyDown} />
+      {!props.preparing && <WindowKeyDownListener onKeyDown={onWindowKeyDown} />}
       <div
         className={cn(
           "relative flex w-screen max-w-90 flex-row overflow-hidden",

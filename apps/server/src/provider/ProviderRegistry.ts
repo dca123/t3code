@@ -1298,7 +1298,7 @@ export const layer = Layer.effect(
             }).pipe(Effect.ignoreCause({ log: true })),
           { concurrency: "unbounded", discard: true },
         );
-        // Presentation edits keep the instance live and don't cause a new probe.
+        // A presentation edit or a usage access answer keeps the instance live, so it only arrives from a fresh read.
         const published = new Map(
           (yield* Ref.get(providersRef)).map((provider) => [provider.instanceId, provider]),
         );
@@ -1313,7 +1313,8 @@ export const layer = Layer.effect(
               if (
                 previous?.displayName !== provider.displayName ||
                 previous?.accentColor !== provider.accentColor ||
-                !Equal.equals(previous?.models, provider.models)
+                !Equal.equals(previous?.models, provider.models) ||
+                previous?.usageLimits?.usageAccessDenied !== provider.usageLimits?.usageAccessDenied
               ) {
                 yield* syncProvider(provider, source);
               }
