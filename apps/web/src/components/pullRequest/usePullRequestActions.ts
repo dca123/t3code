@@ -315,7 +315,7 @@ export function usePullRequestActionRunner({
     onSuccess?.(action, result.value);
   };
 
-  return { actionPending, pendingAction, perform };
+  return { actionKey, actionPending, pendingAction, perform };
 }
 
 export function usePullRequestCloseBatch(

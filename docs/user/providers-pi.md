@@ -18,7 +18,7 @@ Run your existing [Pi](https://pi.dev) (**0.84.3+**, Node.js **22.19+**) install
   The model Pi starts with is T3's default for Pi. Changing it in Pi affects new sessions, not ones already running.
   The thinking level marked **Default** runs when you don't choose one. T3 uses the first of these that is set: `--thinking` in **Launch arguments**, the model's `modelThinkingLevels` entry in Pi's `settings.json`, the level T3's Claude or Codex provider starts that model on, then Pi's `defaultThinkingLevel`. Codex levels need the Codex CLI to have run on the server.
   T3 refreshes the picker when Pi's model files or settings change. You don't need to restart T3. If a new model is missing, check **Favorites only**, your model visibility settings, and Pi's `enabledModels` list.
-- **Native sessions**: Resume, rollback, and same-instance forks use Pi's native session files; switching providers uses a [portable handoff](./portable-handoffs.md).
+- **Native sessions**: Resume, rollback, and same-instance forks use Pi's native session files; switching providers uses a [portable handoff](./composer.md#switch-providers).
 - **Skills & extensions**: Pi user and trusted project skills appear in `$`. Extension `select`, `confirm`, `input`, and `editor` dialogs render in the composer, notifications appear in the activity log, and status text appears near the composer.
 - **Subagents**: T3 Code's `delegate_task` creates full child threads; Pi's example `subagent` extension also displays task progress/results (read-only).
 

@@ -2005,7 +2005,7 @@ it("the context meter drops Claude's limit when Codex is picked, before any mess
   await page.getByRole("button", { name: "Opus 4.6", exact: true }).click();
   await userEvent.type(page.getByPlaceholder("Search models..."), "GPT-5.4");
   await page.getByRole("option", { name: "GPT-5.4", exact: false }).click();
-  await expect.element(page.getByText("Context handoff pending")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "GPT-5.4", exact: true })).toBeVisible();
   await expect.element(page.getByText("Local checkout", { exact: true })).toBeVisible();
   await expect.element(claudeContext).not.toBeInTheDocument();
 });

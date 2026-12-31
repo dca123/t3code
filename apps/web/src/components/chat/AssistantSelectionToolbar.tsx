@@ -27,10 +27,12 @@ import {
 } from "~/lib/assistantTextSelection";
 import { isEditableFocused } from "~/lib/editableFocus";
 import {
+  intersectSelectionRects,
   isSelectionRectVisible,
   observeSelectionActions,
   resolveSelectionToolbarMaxWidth,
   resolveSelectionToolbarPosition,
+  selectionClipRects,
   type SelectionPoint,
 } from "~/lib/selectionActions";
 import { useOwnerWindow } from "~/lib/ownerWindow";
@@ -43,7 +45,7 @@ import { selectionCommentPaste, selectionInputIsEditable } from "./composerFocus
 
 type SelectionToolbarPlacement = Pick<
   Parameters<typeof resolveSelectionToolbarPosition>[0],
-  "bounds" | "selection" | "anchorLeft" | "release"
+  "bounds" | "selection" | "anchorLeft" | "releaseX"
 >;
 type CitationAction = "comment" | "preset";
 
@@ -178,26 +180,7 @@ export function AssistantSelectionToolbar({
         if (!fragment.toString().trim()) continue;
         const lines = Array.from(fragment.getClientRects());
         if (!lines.some((line) => isSelectionRectVisible(line, [viewportRect]))) continue;
-        const clips: Pick<DOMRect, "left" | "right" | "top" | "bottom">[] = [viewportRect];
-        for (
-          let element = node.parentElement;
-          element && element !== viewport;
-          element = element.parentElement
-        ) {
-          const style = view.getComputedStyle(element);
-          const clipX = style.overflowX !== "visible";
-          const clipY = style.overflowY !== "visible";
-          if (!clipX && !clipY) continue;
-          const bounds = element.getBoundingClientRect();
-          const left = bounds.left + element.clientLeft;
-          const top = bounds.top + element.clientTop;
-          clips.push({
-            left: clipX ? left : -Infinity,
-            right: clipX ? left + element.clientWidth : Infinity,
-            top: clipY ? top : -Infinity,
-            bottom: clipY ? top + element.clientHeight : Infinity,
-          });
-        }
+        const clips = [viewportRect, ...selectionClipRects(node.parentElement, viewport)];
         visible = lines.some((line) => isSelectionRectVisible(line, clips));
       }
       if (!visible) {
@@ -216,11 +199,26 @@ export function AssistantSelectionToolbar({
           extending && current?.sourceAnchor.source === captured.source
             ? current.placement
             : {
-                bounds: viewportRect,
-                selection: rect,
+                // The toolbar may cover the composer to stay below text at the end of the timeline.
+                bounds: {
+                  left: viewportRect.left,
+                  top: viewportRect.top,
+                  right: viewportRect.right,
+                  bottom: view.innerHeight,
+                },
+                // Text scrolled out of a code block must not push the toolbar away from the rest.
+                selection: intersectSelectionRects(rect, [
+                  viewportRect,
+                  ...selectionClipRects(
+                    common.nodeType === Node.ELEMENT_NODE
+                      ? (common as Element)
+                      : common.parentElement,
+                    viewport,
+                  ),
+                ]),
                 // The message's own edge, so selections without a release point share one column.
                 anchorLeft: captured.source.getBoundingClientRect().left,
-                release,
+                releaseX: release?.x ?? null,
               },
       }));
     };

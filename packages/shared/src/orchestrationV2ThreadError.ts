@@ -138,7 +138,7 @@ export function providerWaitBlockedRun(
   return providerFailureWaits(failure) ? executed : null;
 }
 
-const REFUSED_CONTINUATION_BACKOFF_MINUTES = [2, 5, 15] as const;
+export const REFUSED_CONTINUATION_BACKOFF_MINUTES = [2, 5, 15] as const;
 
 /** A waiting failure's retry time when it is after the run ended; null when the run does not wait. */
 function laterProviderWaitReset(
@@ -182,6 +182,17 @@ export function providerWaitRecoveryResetAt(
 export function refusedContinuationRetryAt(endedAt: DateTime.Utc, refusals: number): string | null {
   const minutes = REFUSED_CONTINUATION_BACKOFF_MINUTES[refusals - 1];
   return minutes === undefined ? null : DateTime.formatIso(DateTime.add(endedAt, { minutes }));
+}
+
+/** Whether `resetAt` is a backoff after the provider refused `run`, not a reset it reported. */
+export function isRefusedContinuationRetry(run: OrchestrationV2Run, resetAt: string): boolean {
+  return (
+    run.usageLimitContinuationOfRunId !== undefined &&
+    REFUSED_CONTINUATION_BACKOFF_MINUTES.some(
+      (_, index) =>
+        refusedContinuationRetryAt(run.completedAt ?? run.requestedAt, index + 1) === resetAt,
+    )
+  );
 }
 
 /**

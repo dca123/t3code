@@ -404,6 +404,31 @@ describe("PiProvider", () => {
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  it.effect("reports the models a copy without extensions can load only when Pi answered", () =>
+    Effect.gen(function* () {
+      const inventory = {
+        models: [
+          { provider: "anthropic", id: "claude-sonnet-4" },
+          { provider: "demo", id: "demo-model" },
+        ],
+      };
+      const listed: Array<ReadonlyArray<string>> = [];
+      const check = (extensionFreeInventory: unknown) =>
+        checkPiProviderStatus(settings, undefined, undefined, undefined, undefined, (slugs) =>
+          Effect.sync(() => listed.push([...slugs])),
+        ).pipe(
+          Effect.provideServiceEffect(
+            ChildProcessSpawner.ChildProcessSpawner,
+            piDiscoverySpawner(inventory, extensionFreeInventory),
+          ),
+        );
+      yield* check({ models: [{ provider: "anthropic", id: "claude-sonnet-4" }] });
+      // A probe that exits unanswered rules out text generation, not background compaction.
+      assert.equal((yield* check(exitsWithoutExtensions)).supportsTextGeneration, false);
+      assert.deepEqual(listed, [["anthropic/claude-sonnet-4"]]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("advertises a model's service tiers beside its thinking levels", () =>
     Effect.gen(function* () {
       const spawner = yield* piDiscoverySpawner({

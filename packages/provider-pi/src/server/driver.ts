@@ -11,6 +11,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 
 import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
@@ -25,7 +26,7 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { piHome, resolvePiAgentDir, piUsageReader, type PiUsageReaderEnv } from "./usage.ts";
 import { PiMaintenanceResolver } from "./maintenance.ts";
-import type { PiAdapterDriverEnv } from "./adapter.ts";
+import type { PiAdapterDriverEnv, PiExtensionFreeModels } from "./adapter.ts";
 import { PiProviderCapabilities } from "./capabilities.ts";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import { watchDirectoryPath } from "@t3tools/shared/watchDirectoryReplacements";
@@ -290,6 +291,10 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
       ),
     );
 
+    const extensionFreeModels = yield* Ref.make<PiExtensionFreeModels>({
+      listed: undefined,
+      rejected: new Set(),
+    });
     const checkProvider = Effect.gen(function* () {
       yield* fileSystem.makeDirectory(probeCwd, { recursive: true }).pipe(Effect.ignore);
       return yield* checkPiProviderStatus(
@@ -298,6 +303,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
         probeCwd,
         host.compatibility,
         yield* readRecommendedThinking(processEnv),
+        (listed) => Ref.set(extensionFreeModels, { listed, rejected: new Set<string>() }),
       );
     }).pipe(
       Effect.map(stampIdentity),
@@ -354,8 +360,8 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
       getCapabilities: () => Effect.succeed(PiProviderCapabilities),
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => import("./adapter.ts"),
-      create: ({ PiAdapterDriver }) =>
-        PiAdapterDriver.create({
+      create: ({ createPiAdapter }) =>
+        createPiAdapter({
           instanceId,
           displayName,
           accentColor,
@@ -363,6 +369,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
           enabled,
           config: effectiveConfig,
           defaultThinkingLevel,
+          extensionFreeModels,
         }),
     });
     const textGeneration = yield* makeLazyProviderTextGeneration({

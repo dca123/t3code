@@ -297,6 +297,9 @@ export function FileMarkdownPreview(props: {
     <RefreshControl refreshing={isPullRefreshing} onRefresh={() => void handlePullToRefresh()} />
   ) : undefined;
   const rendererProps = {
+    ...(props.captured
+      ? {}
+      : { appLinkContext: { environmentId: props.environmentId, cwd: markdownDirectory } }),
     fileEmbedLabel: (href: string) => markdownFileEmbedLabel(href, mediaContext, false),
     onLinkPress,
     renderImage,

@@ -188,12 +188,16 @@ export function ThreadDetailsPrRow({
     checks: detail?.checks ?? [],
   });
 
-  const [armedMergeHead, setArmedMergeHead] = useState<string>();
-  const { actionPending, pendingAction, perform } = usePullRequestActionRunner({
+  const [confirmation, setConfirmation] = useState<{
+    key: string;
+    headSha: string | undefined;
+    settle: boolean;
+  } | null>(null);
+  const { actionKey, actionPending, pendingAction, perform } = usePullRequestActionRunner({
     environmentId,
     reference,
     // The row shows no diff, so a merge lands the head it had when the confirmation opened.
-    headSha: armedMergeHead ?? detail?.headSha,
+    headSha: confirmation?.headSha ?? detail?.headSha,
     terminology,
     onSuccess: () => {
       checksQuery.refresh();
@@ -208,8 +212,7 @@ export function ThreadDetailsPrRow({
     environmentId,
     (project?.id as ProjectId | undefined) ?? null,
   );
-  const [mergeChoice, setMergeChoice] = useState<"merge" | "merge-and-settle" | null>(null);
-  const settlingOnMerge = mergeChoice === "merge-and-settle";
+  const settlingOnMerge = confirmation?.settle === true;
 
   const rowAction =
     pendingAction === "ready" || pendingAction === "merge"
@@ -219,13 +222,20 @@ export function ThreadDetailsPrRow({
     rowAction === "merge" && detail?.unresolvedThreadsBlockMerge
       ? gt`Resolve all threads before merging`
       : null;
-  if (mergeChoice !== null && (rowAction !== "merge" || mergeBlockedReason !== null)) {
-    setMergeChoice(null);
+  if (
+    confirmation &&
+    (confirmation.key !== actionKey || rowAction !== "merge" || mergeBlockedReason !== null)
+  ) {
+    setConfirmation(null);
   }
   const queueRequired = detail?.mergeQueueEnabled === true;
   const openMergeConfirmation = (choice: "merge" | "merge-and-settle") => {
-    setArmedMergeHead(detail?.headSha);
-    setMergeChoice(choice);
+    if (actionKey === null) return;
+    setConfirmation({
+      key: actionKey,
+      headSha: detail?.headSha,
+      settle: choice === "merge-and-settle",
+    });
   };
   const conflicting = isPullRequestConflicting(detail);
   const checksState = detail === null ? "none" : classifyPullRequestChecks(detail.checks);
@@ -695,9 +705,10 @@ export function ThreadDetailsPrRow({
       )}
       {rowAction === "merge" ? (
         <AlertDialog
-          open={mergeChoice !== null}
+          key={actionKey}
+          open={confirmation !== null}
           onOpenChange={(open) => {
-            if (!open) setMergeChoice(null);
+            if (!open) setConfirmation(null);
           }}
         >
           <AlertDialogPopup>
@@ -743,7 +754,7 @@ export function ThreadDetailsPrRow({
                   actionPending || (settlingOnMerge && (queueRequired || !showMergeAndSettle))
                 }
                 onClick={() => {
-                  setMergeChoice(null);
+                  setConfirmation(null);
                   void perform(
                     "merge",
                     selectedMergeMethod,
