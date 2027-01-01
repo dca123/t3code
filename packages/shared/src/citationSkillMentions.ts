@@ -1,5 +1,5 @@
 import { collectAssistantCitations } from "./assistantCitations.ts";
-import { SKILL_MENTION_PATTERN } from "./composerInlineTokens.ts";
+import { matchSkillMentions } from "./composerInlineTokens.ts";
 
 // Pi embeds this function in its generated extension, so it must not depend on imports.
 export function projectedCitationComments(text: string): string[] {
@@ -35,11 +35,7 @@ export function citationCommentSkillNames(text: string): string[] {
     ...collectAssistantCitations(text).flatMap(({ citation }) => citation.comment ?? []),
   ];
   return [
-    ...new Set(
-      comments.flatMap((comment) =>
-        [...comment.matchAll(SKILL_MENTION_PATTERN)].flatMap((match) => match[2] ?? []),
-      ),
-    ),
+    ...new Set(comments.flatMap((comment) => matchSkillMentions(comment).map(({ name }) => name))),
   ];
 }
 
@@ -47,7 +43,7 @@ export function providerSkillNames(text: string): string[] {
   const body = text.replace(/<assistant_citations>[\s\S]*?<\/assistant_citations>/g, "");
   return [
     ...new Set([
-      ...[...body.matchAll(SKILL_MENTION_PATTERN)].flatMap((match) => match[2] ?? []),
+      ...matchSkillMentions(body).map(({ name }) => name),
       ...citationCommentSkillNames(text),
     ]),
   ];

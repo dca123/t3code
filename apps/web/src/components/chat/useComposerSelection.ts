@@ -226,6 +226,7 @@ export function useComposerSelection(input: ComposerSelectionInput) {
       createModelSelection(instanceId, resolvedModel, pickOptions),
       entry?.driver,
       findCatalogModel(entry?.models, resolvedModel)?.capabilities,
+      shownSelection,
     );
     const modelChangeBlockReason = getStartedThreadModelChangeBlockReason(
       {

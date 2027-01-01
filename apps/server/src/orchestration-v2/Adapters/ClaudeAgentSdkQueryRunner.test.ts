@@ -400,6 +400,36 @@ it.effect.each([
   }),
 );
 
+it.effect.each([
+  { account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN" }, expected: true },
+  {
+    account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiKeySource: "ANTHROPIC_API_KEY" },
+    expected: false,
+  },
+  {
+    account: { tokenSource: "CLAUDE_CODE_OAUTH_TOKEN", apiKeySource: "/login managed key" },
+    expected: true,
+  },
+  { account: { tokenSource: "ANTHROPIC_AUTH_TOKEN" }, expected: false },
+])("blames the OAuth token only when Claude uses it: $account", ({ account, expected }) =>
+  Effect.gen(function* () {
+    const runner = yield* ClaudeAgentSdkQueryRunner.pipe(
+      Effect.provide(
+        makeTestQueryRunner({
+          query: () =>
+            ({
+              initializationResult: async () => ({ account }),
+              close: () => {},
+            }) as unknown as ClaudeSdk.Query,
+        }),
+      ),
+    );
+    const { mcpServers: _mcpServers, ...options } = resumedMcpQueryInput.options;
+    const session = yield* runner.open({ ...resumedMcpQueryInput, options });
+    assert.equal(yield* session.usesOAuthToken ?? Effect.succeed(false), expected);
+  }).pipe(Effect.scoped),
+);
+
 it.effect("starts the next CLI of a session once the closed one has exited", () =>
   Effect.gen(function* () {
     const clis: Array<NodeEvents.EventEmitter & { pid: number | undefined }> = [];
@@ -537,6 +567,9 @@ it.effect("times out a CLI that never boots", () =>
   }),
 );
 
+// macOS hides the environment of its own binaries such as `sleep`, and a leftover job is recognized by it.
+const LEFTOVER_JOB = `"${process.execPath}" -e "setTimeout(Date, 600000)"`;
+
 function fakeClaudeCli(script: string): string {
   const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-claude-cli-"));
   const cli = NodePath.join(dir, "claude");
@@ -649,7 +682,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const args = [
         "-c",
         `read -r line
-        perl -e 'setpgrp(0,0); exec @ARGV' sh -c 'sleep 600 > alive & echo $! > pid'
+        perl -e 'setpgrp(0,0); exec @ARGV' sh -c '${LEFTOVER_JOB} > alive & echo $! > pid'
         echo '{"id":1,"result":{"capabilities":{}}}'
         cat >/dev/null`,
       ];
@@ -816,7 +849,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       const cli = fakeClaudeCli(
         [
           'dir=$(dirname "$0")',
-          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 600 > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
+          `perl -e 'setpgrp(0, 0); exec @ARGV' sh -c '${LEFTOVER_JOB} > "$1/alive" & echo $! > "$1/leftover.pid"' sh "$dir"`,
           "cat > /dev/null",
         ].join("\n"),
       );

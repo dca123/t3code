@@ -4488,6 +4488,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       defaults: {
         readonly project: NewThreadDestination["modelSelection"] | null;
         readonly environment?: NewThreadDestination["modelSelection"];
+        readonly startFromOrigin?: boolean | undefined;
         readonly hiddenModels?: ReadonlyArray<string>;
         readonly providers?: McpServiceOverrides["providers"];
       } = { project: existing.destination.modelSelection ?? null },
@@ -4495,7 +4496,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
       layerOrchestratorMcp({
         settings:
           defaults.environment === undefined
-            ? {}
+            ? { newWorktreesStartFromOrigin: defaults.startFromOrigin ?? true }
             : {
                 defaultModelSelection: defaults.environment,
                 providerModelPreferences: {
@@ -4795,7 +4796,23 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         refs: ["refs/remotes/upstream/develop"],
         baseRef: "upstream/develop",
       },
-    ])("$name starts from $baseRef", ({ remote, remoteDefault, refs, baseRef }) =>
+      {
+        name: "start from remote off, local and remote main",
+        remote: "origin",
+        remoteDefault: "main",
+        refs: ["refs/heads/main", "refs/remotes/origin/main"],
+        startFromOrigin: false,
+        baseRef: "main",
+      },
+      {
+        name: "start from remote off, no local main",
+        remote: "origin",
+        remoteDefault: "main",
+        refs: ["refs/remotes/origin/main"],
+        startFromOrigin: false,
+        baseRef: "origin/main",
+      },
+    ])("$name starts from $baseRef", ({ remote, remoteDefault, refs, startFromOrigin, baseRef }) =>
       Effect.gen(function* () {
         const saved = yield* Ref.make<ReadonlyArray<NewThreadDestination["workspaceStrategy"]>>([]);
         const gitFailure = (cwd: string, detail: string) =>
@@ -4820,6 +4837,9 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                     : Effect.fail(gitFailure(cwd, "Needed a single revision")),
               },
               saved,
+              undefined,
+              undefined,
+              { project: existing.destination.modelSelection ?? null, startFromOrigin },
             ),
           ),
         );
@@ -4829,7 +4849,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
           schedule,
         });
         assert.deepEqual(yield* Ref.get(saved), [
-          { type: "worktree", baseRef, startFromOrigin: true },
+          { type: "worktree", baseRef, startFromOrigin: startFromOrigin ?? true },
         ]);
       }),
     );

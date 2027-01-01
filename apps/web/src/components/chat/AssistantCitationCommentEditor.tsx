@@ -24,6 +24,7 @@ import {
   composerSuggestionOptionId,
   type ComposerCommandItem,
 } from "./ComposerCommandMenu";
+import { createComposerMenuHighlight, useComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { T, useGT, Var } from "gt-react";
 import { flushSync } from "react-dom";
 
@@ -91,7 +92,7 @@ export function AssistantCitationCommentEditor({
   const listId = useId();
   const [cursor, setCursor] = useState(comment.length);
   const [dismissedAt, setDismissedAt] = useState<string | null>(null);
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [highlight] = useState(createComposerMenuHighlight);
   const trigger = detectComposerTrigger(comment, cursor);
   const skillTrigger =
     trigger?.kind === "skill" &&
@@ -110,7 +111,7 @@ export function AssistantCitationCommentEditor({
           description: skill.shortDescription ?? skill.description ?? gt`Run provider skill`,
         }))
       : [];
-  const activeId = items.find((item) => item.id === highlightedId)?.id ?? items[0]?.id ?? null;
+  const activeId = useComposerMenuActiveItemId(highlight, items, null);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const keepEditingRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -137,7 +138,7 @@ export function AssistantCitationCommentEditor({
       `${comment.slice(0, skillTrigger.rangeStart)}${inserted}${comment.slice(cursor)}`,
     );
     setCursor(nextCursor);
-    setHighlightedId(null);
+    highlight.clear();
     const input = textareaRef.current;
     if (input) {
       input.focus({ preventScroll: true });
@@ -275,10 +276,9 @@ export function AssistantCitationCommentEditor({
               if (items.length > 0 && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
                 event.preventDefault();
                 const index = items.findIndex((item) => item.id === activeId);
-                setHighlightedId(
-                  items[(index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]
-                    ?.id ?? null,
-                );
+                const next =
+                  (index + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+                highlight.setState({ highlightedItemId: items[next]?.id ?? null });
                 return;
               }
               if (
@@ -323,8 +323,8 @@ export function AssistantCitationCommentEditor({
             isLoading={false}
             triggerKind="skill"
             emptyStateText={gt`No matching skills.`}
-            activeItemId={activeId}
-            onHighlightedItemChange={setHighlightedId}
+            highlight={highlight}
+            searchKey={null}
             onSelect={selectSkill}
             onDismiss={() => setDismissedAt(`${comment}:${cursor}`)}
           />

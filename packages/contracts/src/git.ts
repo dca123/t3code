@@ -235,6 +235,7 @@ const VcsStatusLocalShape = {
   workspaceMissing: Schema.optional(Schema.Boolean),
   sourceControlProvider: Schema.optional(SourceControlProviderInfo),
   hasPrimaryRemote: Schema.Boolean,
+  hasOnlyOriginRemote: Schema.optional(Schema.Boolean),
   isDefaultRef: Schema.Boolean,
   refName: Schema.NullOr(GitRefName),
   headSha: Schema.optional(TrimmedNonEmptyString),

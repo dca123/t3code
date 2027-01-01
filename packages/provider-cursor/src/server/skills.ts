@@ -12,7 +12,8 @@ import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
-  SKILL_MENTION_PATTERN,
+  matchSkillMentions,
+  replaceSkillMentions,
   SKILL_TRAILING_BOUNDARY,
 } from "@t3tools/shared/composerInlineTokens";
 import { SCRIPT_PUNCTUATION } from "@t3tools/shared/markdownLinks";
@@ -21,7 +22,6 @@ import { routineSpan } from "@t3tools/shared/routineSpan";
 import { CURSOR_PUBLIC_MARKETPLACE, type CursorEnabledPlugin } from "./enabledPlugins.ts";
 
 const FRONTMATTER_PATTERN = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-const HAS_SKILL_MENTION_PATTERN = new RegExp(SKILL_MENTION_PATTERN.source, "u");
 const SLASH_SKILL_PATTERN = new RegExp(
   `(?:^|\\s|${SCRIPT_PUNCTUATION.source})\\/([a-zA-Z0-9][a-zA-Z0-9_-]*(?::[a-zA-Z0-9_-]+)*)${SKILL_TRAILING_BOUNDARY}`,
   "gu",
@@ -498,7 +498,7 @@ export const probeCursorSkills = Effect.fn("probeCursorSkills")(function* (
 
 /** Cursor invokes Agent Skills with `/name`; T3 composers insert `$name`. */
 export function hasCursorSkillMention(prompt: string): boolean {
-  return HAS_SKILL_MENTION_PATTERN.test(prompt) || citationCommentSkillNames(prompt).length > 0;
+  return matchSkillMentions(prompt).length > 0 || citationCommentSkillNames(prompt).length > 0;
 }
 
 export function rewriteCursorSkillMentions(
@@ -508,9 +508,7 @@ export function rewriteCursorSkillMentions(
   const commentSkills = citationCommentSkillNames(prompt).filter((name) => skillNames.has(name));
   if (commentSkills.length > 0)
     prompt = `${prompt}\n\n${commentSkills.map((name) => `/${name}`).join(" ")}`;
-  return prompt.replace(SKILL_MENTION_PATTERN, (match, prefix: string, name: string) =>
-    skillNames.has(name) ? `${prefix}/${name}` : match,
-  );
+  return replaceSkillMentions(prompt, (name) => (skillNames.has(name) ? `/${name}` : undefined));
 }
 
 /** Names invoked as `/name`, the form Cursor uses and `rewriteCursorSkillMentions` produces. */
